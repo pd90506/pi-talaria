@@ -10,9 +10,8 @@
         <meta name="theme-color" content="#262624" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <!-- The page starts below the status bar. Drawn under it (black-translucent, or an app added before this tag), iOS 27
-             blurs the top ~110px, the top bar's title too, and nothing in the page can turn that off. iOS reads this only
-             when the app is added to the Home Screen: an older icon must be removed and added again. -->
+        <!-- The page starts below the status bar (iOS reads this when the app is added to the Home Screen). iOS 27 still
+             blurs the page's top edge unless a fixed or sticky box with a background is there: the top bar (style.css). -->
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <title>Pi Pocket</title>
         <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />

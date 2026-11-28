@@ -391,9 +391,8 @@ body {
 /*
  * The status bar's ground (index.html): a fixed strip as tall as the status bar, in the window's color. iOS 26 and later
  * no longer read `theme-color`: a solid fixed element at the top edge is what iOS takes the bar's color from instead.
- * It sets the color only: the blur iOS 27 draws down past the bar, over the top bar's title, goes only with
- * `apple-mobile-web-app-status-bar-style` `default` (index.html), read when the app is added to the Home Screen.
- * No height where nothing covers the top (a desktop, Safari's own bar, a Home Screen app added with `default`).
+ * No height where nothing covers the top (a desktop, Safari's own bar, a Home Screen app added with `default`): there
+ * the sticky top bar is that element (`.topbar`, below).
  */
 .status-cover {
     position: fixed;
@@ -1213,6 +1212,20 @@ kbd {
     padding: env(safe-area-inset-top) var(--inset-r) 0 var(--inset-l);
     border-bottom: 1px solid var(--hair);
     background: var(--bg);
+}
+
+/*
+ * Sticky, though nothing scrolls it. iOS 27 lays a blur over the top ~110px of a Home Screen app (its scroll-edge
+ * effect), the title too, unless a fixed or sticky box with a background is at the page's top edge: then it takes
+ * that box's color and leaves its content sharp (`fixedContainerEdges` in WebKit). An app added with
+ * `apple-mobile-web-app-status-bar-style` `default` (index.html) starts below the status bar, where `.status-cover`
+ * has no height, so the top bar must be that box. Touch screens only: a desktop's layout stays as it is.
+ */
+@media (pointer: coarse) {
+    .topbar {
+        position: sticky;
+        top: 0;
+    }
 }
 
 /* Its room is the container's: the margins, not padding, keep the buttons off the edges. */
