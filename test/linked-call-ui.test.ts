@@ -97,30 +97,33 @@ after(async () => {
     cleanUp();
 });
 
-test("a call that starts a linked session is a card of it, and the top bar lists them", real, async () => {
-    const source = await newSession(app);
+test(
+    "a call that starts a linked session is a card of it, and the top bar lists them",
+    real,
+    async () => {
+        const source = await newSession(app);
 
-    await say(app, source, "START_A_TEAM");
-    const started = app.sessions().find((session) => session.linkedFrom?.id === Number(source));
+        await say(app, source, "START_A_TEAM");
+        const started = app.sessions().find((session) => session.linkedFrom?.id === Number(source));
 
-    assert.ok(started, "a linked session");
-    await until(() => !app.isBusy(started.id as never), "the linked session's first turn");
+        assert.ok(started, "a linked session");
+        await until(() => !app.isBusy(started.id as never), "the linked session's first turn");
 
-    await page.setViewport(VIEWPORTS.mobile);
-    await page.navigate(`${base}/s/${source}`);
-    await see(
-        `return JSON.stringify(document.querySelector(".linked-call .linked-name")?.textContent.trim() === "Count the files")`,
-        "the card with the session's name",
-    );
+        await page.setViewport(VIEWPORTS.mobile);
+        await page.navigate(`${base}/s/${source}`);
+        await see(
+            `return JSON.stringify(document.querySelector(".linked-call .linked-name")?.textContent.trim() === "Count the files")`,
+            "the card with the session's name",
+        );
 
-    const card = await inPage<{
-        kicker: string;
-        status: string;
-        tone: string;
-        step: boolean;
-        group: number;
-        top: boolean;
-    }>(`
+        const card = await inPage<{
+            kicker: string;
+            status: string;
+            tone: string;
+            step: boolean;
+            group: number;
+            top: boolean;
+        }>(`
         const card = document.querySelector(".linked-call");
         return JSON.stringify({
             kicker: card.querySelector(".linked-tag").textContent,
@@ -132,44 +135,45 @@ test("a call that starts a linked session is a card of it, and the top bar lists
         });
     `);
 
-    assert.equal(card.kicker, "Started session");
-    assert.equal(card.status, "idle");
-    assert.equal(card.tone, "quiet");
-    // The call's own line is under the card, and not in a group of calls.
-    assert.equal(card.step, true);
-    assert.equal(card.group, 0);
-    assert.equal(card.top, false);
+        assert.equal(card.kicker, "Started session");
+        assert.equal(card.status, "idle");
+        assert.equal(card.tone, "quiet");
+        // The call's own line is under the card, and not in a group of calls.
+        assert.equal(card.step, true);
+        assert.equal(card.group, 0);
+        assert.equal(card.top, false);
 
-    // The top bar's button counts the sessions, and lists them in a sheet.
-    await see(
-        `return JSON.stringify(document.querySelector(".linked-button .badge")?.textContent === "1")`,
-        "the top bar's button",
-    );
-    await page.click({ selector: ".linked-button" });
-    await see(
-        `return JSON.stringify(document.querySelector(".linked-row .linked-row-name")?.textContent === "Count the files")`,
-        "the sheet's row",
-    );
-    // The sheet slides in: a tap lands once it stands still.
-    await see(
-        `return JSON.stringify(document.getAnimations().every((each) => each.effect?.getComputedTiming().endTime === Infinity || each.playState !== "running"))`,
-        "the sheet still",
-    );
-    await page.click({ selector: ".linked-row" });
-    await see(
-        `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
-        "the linked session",
-    );
+        // The top bar's button counts the sessions, and lists them in a sheet.
+        await see(
+            `return JSON.stringify(document.querySelector(".linked-button .badge")?.textContent === "1")`,
+            "the top bar's button",
+        );
+        await page.click({ selector: ".linked-button" });
+        await see(
+            `return JSON.stringify(document.querySelector(".linked-row .linked-row-name")?.textContent === "Count the files")`,
+            "the sheet's row",
+        );
+        // The sheet slides in: a tap lands once it stands still.
+        await see(
+            `return JSON.stringify(document.getAnimations().every((each) => each.effect?.getComputedTiming().endTime === Infinity || each.playState !== "running"))`,
+            "the sheet still",
+        );
+        await page.click({ selector: ".linked-row" });
+        await see(
+            `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
+            "the linked session",
+        );
 
-    // Open on the card goes there too.
-    await page.navigate(`${base}/s/${source}`);
-    await see(
-        `return JSON.stringify(document.querySelector(".linked-call .linked-open") !== null)`,
-        "Open",
-    );
-    await page.click({ selector: ".linked-call .linked-open" });
-    await see(
-        `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
-        "the linked session from Open",
-    );
-});
+        // Open on the card goes there too.
+        await page.navigate(`${base}/s/${source}`);
+        await see(
+            `return JSON.stringify(document.querySelector(".linked-call .linked-open") !== null)`,
+            "Open",
+        );
+        await page.click({ selector: ".linked-call .linked-open" });
+        await see(
+            `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
+            "the linked session from Open",
+        );
+    },
+);
