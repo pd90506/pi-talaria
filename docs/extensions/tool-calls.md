@@ -24,6 +24,24 @@ pocket.toolCall({
 
 It returns `{ remove() }`. It goes with the version of the module that added it.
 
+## Calls about a linked session
+
+Since 0.31.0 (experimental), `session(args, result)` says which linked session a call starts or messages. The call then shows as a card of that session in its place in the transcript: what the call did, the session's name and status, and Open. The call's own line is under it, and the call is not in a group.
+
+```javascript
+pocket.toolCall({
+    tool: "team",
+    label: (args) => args.action,
+    session: (args, result) =>
+        args.action === "send" ? { kicker: "Messaged session", address: args.to } : null,
+});
+```
+
+- It gives `{ kicker, address }`, or null for a call that shows the usual way. `kicker` is a few words, up to 60 characters.
+- `address` is the session's address in this conversation, as linked sessions name it. Until the call has a result, a start may know no address: the card then says "Starting…".
+- `result` is `{ text, details, isError }`, or undefined while the call runs.
+- Only a session that the person can open shows its name. The status comes from `pocket.sessionStatus` ([Browser modules](browser-modules.md)), else from what the app knows: working, idle, waiting on you, failed, or archived.
+
 ## Groups of calls
 
 When Pi makes many calls, the app counts them in a group's summary, for example "messaged 2 sessions".

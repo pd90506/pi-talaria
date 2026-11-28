@@ -10,6 +10,7 @@ import { Composer, openingByAlt, shortModel, StatusLine } from "./composer.js";
 import { useChanges } from "./diff.js";
 import { FilesPanel, filesAvailable, setFilesOpen, toggleFiles } from "./files-panel.js";
 import { ExtensionPage, ExtensionPanel, extPanelShown } from "./extension-ui.js";
+import { LinkedButton } from "./linked-sessions.js";
 import { startEdgeBack, startSwipes, useDragToClose } from "./gestures.js";
 import { DockEdge } from "./dock-edge.js";
 import { Splash } from "./home.js";
@@ -139,6 +140,14 @@ defineItem("topbar", {
     label: "Side panel",
     order: 400,
     render: () => html`<${DockButton} />`,
+});
+// The sessions this one started (a project's threads, a team): one button, which lists them with where each stands. Their
+// cards are in the transcript, where Pi started or messaged them.
+defineItem("topbar", {
+    id: "core:linked",
+    label: "Linked sessions",
+    order: 300,
+    render: () => html`<${LinkedButton} />`,
 });
 defineItem("topbar", {
     id: "core:artifacts",

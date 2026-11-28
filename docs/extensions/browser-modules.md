@@ -142,6 +142,7 @@ These, and slots, came in 0.19.0, and are experimental: they can change in a min
 These came in 0.20.0, and are experimental. Check that they are there (`typeof pocket.sessionChips === "function"`) to work with an older app too.
 
 - **`sessionChips({ id, chips(session) })`** puts chips under the titles of rows: `chips` gives `[{ label, title, run }]` for a session. A chip with `run` is a button. A row with chips is taller, and the space beside them opens the session.
+- **`sessionStatus({ id, status(session) })`** (0.31.0) says where a session stands: `{ label, tone, title }`, or null. It shows on the cards of linked sessions in transcripts, and in the top bar's list of the sessions that this one started. `tone` is `working`, `waiting`, `failed`, `review`, `open`, `done`, or `quiet`, which set the color. The first module that gives a status wins; without one, the app says what it knows.
 - **`sessionSearch({ id, words(session) })`** gives words that the session list's search and the launcher match, after the title and the folder. A row that only a word matches shows the word.
 - **`sessionFilter({ id, title, icon or iconPath, badge, match, … })`** adds a button in the search field, which does one thing, as a rail button does. The first 3 show. While `match` is a function, the button is lit, and the list shows only the sessions that every filter that is on keeps. `update({ match: null })` turns it off. Its `started(id)` runs when a person starts a session with New in the list's head while it is on.
 - **`sessionAction({ id, label, run(ids) or sheet, access })`** adds an action on sessions: in the sheet that a finger held on a row opens, in the menu that a right-click on a row opens, and in the bar while sessions are selected. `run` gets the session ids; a sheet gets them as the prop `sessions`. Only people who can steer see it, unless `access` is `"view"`. The first action with an `icon` or an `iconPath` is also a button on rows, where a mouse hovers.
@@ -168,7 +169,7 @@ To show data from a service on your network, read it in a route on the server ([
 
 - Each thing that a module adds has an `id` of its own: letters, digits, `.`, `_`, `:`, and `-`, that starts with a letter or a digit, up to a [length](reference/limits.md#names).
 - To add a thing with the same `id` again replaces it.
-- Each `rail`, `menu`, `launcher`, `page`, `sheet`, `panel`, `status`, `topbar`, `composerButton`, `replyAction`, `sessionChips`, `sessionAction`, `sessionFilter`, `sessionSearch`, and `sidebar` returns `{ update(patch), remove() }`. `update` takes an object.
+- Each `rail`, `menu`, `launcher`, `page`, `sheet`, `panel`, `status`, `topbar`, `composerButton`, `replyAction`, `sessionChips`, `sessionStatus`, `sessionAction`, `sessionFilter`, `sessionSearch`, and `sidebar` returns `{ update(patch), remove() }`. `update` takes an object.
 
 ## Redraws
 

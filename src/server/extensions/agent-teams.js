@@ -25,5 +25,22 @@ export default function setup(pocket) {
                 : args.action === "send"
                   ? { verb: "messaged", noun: "session", by: "to" }
                   : { verb: "checked linked sessions" },
+        // A call that starts or messages a session is a card of that session, where Pi made it. A start's result names
+        // the address: "Started linked session session-… and sent …".
+        session: (args, result) => {
+            if (args.action === "start") {
+                if (result?.isError) {
+                    return null;
+                }
+
+                const address = /^Started linked session (\S+) /.exec(result?.text ?? "")?.[1];
+
+                return { kicker: "Started session", ...(address ? { address } : {}) };
+            }
+
+            return args.action === "send" && typeof args.to === "string"
+                ? { kicker: "Messaged session", address: args.to }
+                : null;
+        },
     });
 }

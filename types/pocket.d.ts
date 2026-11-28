@@ -2759,6 +2759,58 @@ export interface CallSummary {
 }
 
 /**
+ * What a tool call's `session` describer gets of the call's result, once there is one.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface CallResultInfo {
+    /** The text the model read. */
+    readonly text: string;
+    /** The tool's details, when it gave some. */
+    readonly details: unknown;
+    /** Whether the call failed. */
+    readonly isError: boolean;
+}
+
+/**
+ * The linked session a call starts or messages: the transcript shows the call as a card of that session.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface CallSession {
+    /** What the call did, a few words above the session's name: `"Started thread"`. Up to 60 characters. */
+    kicker: string;
+    /** The session's address in this conversation, as linked sessions name it. Without it, the card names no session yet. */
+    address?: string;
+}
+
+/**
+ * Where a session stands, on the cards of linked sessions and in the list of them.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface SessionStatusInfo {
+    /** Its words, cut to 32 characters: `"PR #12 open"`. */
+    label: string;
+    /** Its color. By default, `"quiet"`. */
+    tone?: "working" | "waiting" | "failed" | "review" | "open" | "done" | "quiet";
+    /** Its tooltip. By default, its label. */
+    title?: string;
+}
+
+/**
+ * Where sessions stand, for the cards of linked sessions. The first module that gives a status for a session wins.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface SessionStatusSpec {
+    /** Its id in the module. */
+    id: string;
+    /** A session's status, or null for the app's own. Keep it fast, and do not call `pocket` in it. */
+    status: (session: SessionInfo) => SessionStatusInfo | null;
+}
+
+/**
  * A code fence renderer for one or more languages.
  * @since 0.28.0
  * @experimental
@@ -2820,6 +2872,13 @@ export interface ToolCallSpec<A = Record<string, unknown>> {
      * @since 0.14.0
      */
     summary?: (args: A) => CallSummary;
+    /**
+     * The linked session the call starts or messages, or null. The call then shows as a card of that session in its
+     * place, with its line under it, and not in a group of calls.
+     * @since 0.31.0
+     * @experimental
+     */
+    session?: (args: A, result: CallResultInfo | undefined) => CallSession | null;
 }
 
 /**
@@ -3219,6 +3278,12 @@ export interface Pocket {
      * @experimental
      */
     sessionAction(spec: SessionActionSpec): Added<SessionActionSpec>;
+    /**
+     * Says where sessions stand, on the cards of linked sessions in transcripts and in the list of them.
+     * @since 0.31.0
+     * @experimental
+     */
+    sessionStatus(spec: SessionStatusSpec): Added<SessionStatusSpec>;
     /**
      * Adds a filter button beside the session search (the first 3 show). While its `match` is set, the list shows only what it keeps.
      * @since 0.20.0
