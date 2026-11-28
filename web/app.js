@@ -235,13 +235,17 @@ function Topbar() {
     const title = conversation?.title ?? listed ?? (store.state.missing ? "Not found" : "Loading…");
     // How far down it reaches: PiP's window on a short wide screen stops below its buttons.
     const edge = useEdge("--topbar-h", (rect) => rect.bottom);
+    // Back to the session this one was opened from, as the browser's back goes (a thread, then its coordinator), or
+    // to the list: never past the session before.
+    const pocket = history.state?.pocket;
+    const before = !pocket?.layers && (pocket?.back ?? 0) > 1;
 
     return html`<header class="topbar" data-part="topbar" ref=${edge}>
         <button
             class="icon-button badge-host topbar-back"
-            aria-label=${waiting > 0 ? `Back to sessions, ${waiting} waiting for you` : "Back to sessions"}
-            title="Sessions"
-            onClick=${toSessions}
+            aria-label=${`${before ? "Back" : "Back to sessions"}${waiting > 0 ? `, ${waiting} waiting for you` : ""}`}
+            title=${before ? "Back" : "Sessions"}
+            onClick=${before ? goBack : toSessions}
         >
             <${Icon} name="back" size=${22} />
             ${waiting > 0 && html`<span class="badge warn">${waiting}</span>`}

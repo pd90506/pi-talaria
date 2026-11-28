@@ -12,8 +12,13 @@
 // browser page to land on, and would otherwise leave the app blank.
 // The app is the truth and history follows it: a layer closed by a tap takes its entry back off; one opened adds an
 // entry. Going back (the person's own) closes the layers above the entry it lands on.
+//
+// A session in a frame of the app (a project's thread in the Threads panel, `frame.js`) writes no history: a frame's
+// entries join the page's own, so the browser's back would step through the frame first, to pages it never showed.
+// Back there is the page's back, and closes what the page shows over the frame (the thread, then the panel).
 
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { framed } from "./frame.js";
 
 /** The open layers, oldest first: `{ close, gone, shown }`. */
 const layers = [];
@@ -71,6 +76,11 @@ function traverse(delta, { follow = false } = {}) {
  * entries wait for the page's first tap or key: Chrome's back button skips entries added before anyone touched it.
  */
 async function reconcile() {
+    // In a frame, the page around it keeps history: the frame's layers close with their own buttons.
+    if (framed) {
+        return;
+    }
+
     // A layer registered by a render that never showed (it threw, and a boundary caught it) was never open.
     for (const layer of layers.filter((each) => !each.shown)) {
         removeLayer(layer);
@@ -319,12 +329,33 @@ export function useBack(open, close) {
     );
 }
 
-/** Back has somewhere to go in the app: a layer to close, or a route opened from the session list's. */
+/**
+ * Back has somewhere to go in the app: a layer to close, or a route opened from the session list's. In a frame, always:
+ * the page around it has the frame itself to close.
+ */
 export const canGoBack = () =>
-    layers.length > 0 || depth() > 0 || (history.state?.pocket?.back ?? 0) > 0;
+    framed || layers.length > 0 || depth() > 0 || (history.state?.pocket?.back ?? 0) > 0;
 
-/** Back, as the system's back does it: for gestures of the app's own. */
-export const goBack = () => history.back();
+/**
+ * Back, as the system's back does it: for gestures of the app's own. In a frame, its own layers close first, then the
+ * page around it goes back.
+ */
+export function goBack() {
+    if (!framed) {
+        history.back();
+
+        return;
+    }
+
+    const layer = layers.pop();
+
+    if (layer) {
+        layer.gone = true;
+        layer.close();
+    } else {
+        window.parent.history.back();
+    }
+}
 
 /** What `pushRoute` kept on the route's entry under `key`, or undefined. */
 export const routeState = (key) => history.state?.pocket?.[key];
@@ -408,8 +439,8 @@ export const routeSliding = () => routeWindow !== null && matchMedia("(max-width
  * with `routeState`. The history entry follows the app a moment later while open layers come off.
  */
 export function pushRoute(path, { replace = false, state: kept = {} } = {}) {
-    // There already, or on the way (history lags while layers come off): nothing more to write.
-    if (path === shown && !replace) {
+    // There already, or on the way (history lags while layers come off): nothing more to write. A frame writes none.
+    if ((path === shown && !replace) || framed) {
         return;
     }
 
@@ -458,6 +489,10 @@ export function pushRoute(path, { replace = false, state: kept = {} } = {}) {
  * that stays) get their entries again over it. Should history not land there, the app follows the address.
  */
 export function popRoute(path) {
+    if (framed) {
+        return;
+    }
+
     homeRequest++;
     heading("back");
     moved();
@@ -474,6 +509,13 @@ export function popRoute(path) {
  * list leaves the app as it would from any first page. Otherwise `fallback`, which shows the list some other way.
  */
 export function goHome(fallback) {
+    // A frame has no history of its own to go back through.
+    if (framed) {
+        fallback();
+
+        return Promise.resolve();
+    }
+
     const request = ++homeRequest;
 
     return queue(() => {
@@ -522,6 +564,11 @@ export function goHome(fallback) {
  * list under it, so back goes there rather than out of the app.
  */
 export function startHistory({ home }) {
+    // A frame's entries would join the page's: the page keeps history.
+    if (framed) {
+        return;
+    }
+
     const pocket = history.state?.pocket;
 
     if (pocket && !pocket.listUnder) {

@@ -3118,6 +3118,13 @@ export interface Pocket {
      */
     readonly Switch: FunctionComponent<SwitchProps>;
     /**
+     * A step back: while `open` is true, the browser's back (a phone's swipe, the back button) calls `close`, which must
+     * make `open` false, before it goes anywhere else.
+     * @since 0.31.0
+     * @experimental
+     */
+    readonly useBack: (open: boolean, close: () => void) => void;
+    /**
      * The person who uses this tab, or null before sign-in.
      * @since 0.14.0
      */

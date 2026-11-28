@@ -226,6 +226,16 @@ Since 0.14.0 · Stable
 
 The app's on and off switch. See [`SwitchProps`](#switchprops).
 
+### `useBack`
+
+```ts
+readonly useBack: (open: boolean, close: () => void) => void;
+```
+
+Since 0.31.0 · Experimental
+
+A hook that makes what a component shows a step back. While `open` is true, the browser's back (a phone's swipe, the back button, a desktop's back key) calls `close` first, instead of leaving the page or the panel. `close` must make `open` false. When `open` turns false some other way, the step goes from history too. The Threads panel uses it for a thread opened in it.
+
 ## Who and where
 
 ### `me`

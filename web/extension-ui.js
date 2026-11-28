@@ -1019,6 +1019,8 @@ function pocketFor(record) {
         Loader,
         Markdown,
         Switch,
+        /** A step back for what the module shows over its own view: back (a swipe, the back button) calls `close`. */
+        useBack,
         /** Who uses this tab. */
         me: () => {
             tick(record);
