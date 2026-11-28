@@ -107,3 +107,4 @@ Each member in the reference has its own Since line. These parts came together:
 | `host.annotateTurns`: notes for the model after a person's message (experimental)                                                                                 | 0.30.0 |
 | `pocket.sidebar`: a section at the top of the session list (experimental)                                                                                         | 0.31.0 |
 | `pocket.pip.open`: open PiP where Appearance says (experimental)                                                                                                  | 0.31.0 |
+| Linked sessions in transcripts: `pocket.sessionStatus`, `session` in `pocket.toolCall` (experimental)                                                             | 0.31.0 |

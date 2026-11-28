@@ -74,6 +74,7 @@ const POCKET_MEMBERS: Record<keyof Pocket, true> = {
     composerButton: true,
     replyAction: true,
     sessionChips: true,
+    sessionStatus: true,
     sessionAction: true,
     sessionFilter: true,
     sessionSearch: true,

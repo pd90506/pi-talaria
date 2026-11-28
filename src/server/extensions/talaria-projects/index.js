@@ -81,6 +81,7 @@ export default function setup(pocket) {
             // New functions: the list asks again which sessions it keeps, and their chips.
             filter?.update({ match: hiding ? (session) => keeps(session) : null });
             chips?.update({ chips: (session) => chipsOf(session) });
+            status?.update({ status: (session) => statusOf(session) });
         } catch (error) {
             failure = error.message;
         }
@@ -1071,6 +1072,98 @@ export default function setup(pocket) {
         typeof pocket.sessionChips === "function"
             ? pocket.sessionChips({ id: "projects", chips: chipsOf })
             : null;
+
+    /** A thread's state as the cards of linked sessions show it: its words, and the tone of its color. */
+    const STATUS = {
+        waiting: ["waiting on you", "waiting"],
+        failed: ["failed", "failed"],
+        working: ["working", "working"],
+        "pr-closed": ["PR closed", "failed"],
+        review: ["ready for review", "review"],
+        "pr-open": ["PR open", "open"],
+        idle: ["idle", "quiet"],
+        resolved: ["resolved", "done"],
+    };
+
+    /** Where a thread stands, on its cards in the coordinator's transcript and in its list of linked sessions. */
+    function statusOf(session) {
+        const thread = projectOf(latest, session.id)?.threads.find(
+            (each) => each.id === session.id,
+        );
+        const [label, tone] = STATUS[thread?.state] ?? [];
+
+        if (label === undefined) {
+            return null;
+        }
+
+        // A PR's number says more than "PR open", where the note has it.
+        const pr = /^PR #(\d+)/.exec(thread.note ?? "")?.[1];
+
+        return {
+            label: pr !== undefined && thread.state === "pr-open" ? `PR #${pr} open` : label,
+            tone,
+            title: thread.note ?? label,
+        };
+    }
+
+    const status =
+        typeof pocket.sessionStatus === "function"
+            ? pocket.sessionStatus({ id: "threads", status: statusOf })
+            : null;
+
+    // How the coordinator's calls show: one that starts or messages a thread is a card of that thread, in its place.
+    if (typeof pocket.toolCall === "function") {
+        const words = (value) => (typeof value === "string" ? value : "");
+        const LABELS = {
+            start: "start thread",
+            send: "message thread",
+            list: "list threads",
+            read: "read thread",
+            resolve: "resolve thread",
+            reopen: "reopen thread",
+            coordinator: "message the coordinator",
+            status: "set status",
+        };
+
+        pocket.toolCall({
+            tool: "project_thread",
+            icon: "fork",
+            label: (args) => LABELS[args.action] ?? "threads",
+            subject: (args) =>
+                [
+                    args.action === "start" ? words(args.title) : words(args.to),
+                    words(args.message) || words(args.note),
+                ]
+                    .filter((part) => part !== "")
+                    .join(" · "),
+            summary: (args) =>
+                args.action === "start"
+                    ? { verb: "started", noun: "thread" }
+                    : args.action === "send"
+                      ? { verb: "messaged", noun: "thread", by: "to" }
+                      : args.action === "resolve"
+                        ? { verb: "resolved", noun: "thread", by: "to" }
+                        : { verb: "checked threads" },
+            // Its result names the thread it started: "Started thread session-… in …".
+            session: (args, result) => {
+                if (args.action === "start") {
+                    if (result?.isError) {
+                        return null;
+                    }
+
+                    const address = /^Started thread (\S+) /.exec(result?.text ?? "")?.[1];
+
+                    return { kicker: "Started thread", ...(address ? { address } : {}) };
+                }
+
+                if (args.action === "send" && typeof args.to === "string") {
+                    return { kicker: "Messaged thread", address: args.to };
+                }
+
+                return null;
+            },
+        });
+    }
 
     // The projects' sessions are reached from the projects above the list: the list leaves them out until this is off.
     if (typeof pocket.sessionFilter === "function") {

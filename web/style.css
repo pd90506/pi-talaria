@@ -1736,19 +1736,6 @@ kbd {
     align-items: center;
 }
 
-.linked-sessions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-}
-
-.linked-sessions .breadcrumb {
-    min-height: 40px;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-}
-
 /* The explicit parent route stays beside the message box on every layout, even when the dock scrolls. */
 .parent-session {
     display: flex;
@@ -1952,7 +1939,16 @@ kbd {
     --sched: color-mix(in oklab, var(--spark) 60%, var(--body));
 }
 
+/* The name and, after it, where the session stands: the name gives way first. */
+.linked-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
 .linked-name {
+    min-width: 0;
     overflow: hidden;
     color: var(--text);
     font-size: 13.5px;
@@ -1991,6 +1987,75 @@ kbd {
 
 .linked-open:active {
     background: var(--pressed);
+}
+
+/* Where Pi started or messaged a linked session: a card in that place, with the call's own line under it. */
+.linked-call {
+    min-width: 0;
+    border: 1px solid var(--hair);
+    border-radius: var(--r-window);
+    overflow: hidden;
+}
+
+.linked-call > .linked-head {
+    border-bottom: 0;
+}
+
+.linked-call-step {
+    border-top: 1px solid var(--hair);
+    padding: 0 calc(4px * var(--space-x));
+}
+
+/* Where a linked session stands, as a pill in the color of its tone. */
+.session-status {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--card-2);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.session-status[data-tone="working"] {
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+    color: var(--ok);
+}
+
+.session-status:is([data-tone="waiting"], [data-tone="failed"]) {
+    background: color-mix(in srgb, var(--err) 14%, transparent);
+    color: var(--err);
+}
+
+.session-status[data-tone="review"] {
+    background: color-mix(in srgb, var(--warn) 16%, transparent);
+    color: var(--warn);
+}
+
+.session-status[data-tone="open"] {
+    background: color-mix(in srgb, var(--spark) 14%, transparent);
+    color: var(--spark);
+}
+
+/* The sheet of the sessions this one started: a name and its status on each row. */
+.linked-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.linked-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.linked-sheet-group {
+    margin: 12px 0 4px;
 }
 
 .linked-body {

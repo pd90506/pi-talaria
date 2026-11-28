@@ -37,7 +37,7 @@ import {
 import { askPipFrom, openPip } from "./pip.js";
 import { DockHead, isDockTab } from "./side-dock.js";
 import { fromExtensions, SLOTS, slotsChanged } from "./slots.js";
-import { setCallSummary } from "./turns.js";
+import { setCallSession, setCallSummary } from "./turns.js";
 import {
     html,
     Icon,
@@ -71,6 +71,7 @@ const KINDS = [
     "composerButton",
     "replyAction",
     "sessionChips",
+    "sessionStatus",
     "sessionAction",
     "sessionFilter",
     "sessionSearch",
@@ -689,7 +690,7 @@ function check(kind, spec) {
     }
 
     // Chips on session rows and words for the session search are only a function the session list calls.
-    const reads = { sessionChips: "chips", sessionSearch: "words" }[kind];
+    const reads = { sessionChips: "chips", sessionStatus: "status", sessionSearch: "words" }[kind];
 
     if (reads !== undefined) {
         if (typeof spec[reads] !== "function") {
@@ -1281,6 +1282,7 @@ function pocketFor(record) {
         composerButton: (spec) => add("composerButton", spec),
         replyAction: (spec) => add("replyAction", spec),
         sessionChips: (spec) => add("sessionChips", spec),
+        sessionStatus: (spec) => add("sessionStatus", spec),
         sessionAction: (spec) => add("sessionAction", spec),
         sessionFilter: (spec) => add("sessionFilter", spec),
         sessionSearch: (spec) => add("sessionSearch", spec),
@@ -1542,7 +1544,7 @@ function toolCallOf(record, spec) {
         throw new Error(`${name}: give it a label function`);
     }
 
-    for (const field of ["subject", "summary"]) {
+    for (const field of ["subject", "summary", "session"]) {
         if (copy[field] !== undefined && typeof copy[field] !== "function") {
             throw new Error(`${name}: ${field} is a function`);
         }
@@ -1673,6 +1675,61 @@ setCallSummary((tool, args) => {
         verb: kind.verb.trim(),
         ...(kind.noun === undefined ? {} : { noun: kind.noun.trim() }),
         ...(kind.by === undefined ? {} : { by: kind.by }),
+    };
+});
+
+/**
+ * The linked session a call starts or messages, which the transcript shows as a card in its place
+ * (`pocket.toolCall`'s `session`): `{ kicker, address }`, where `address` can come from the call's result. Undefined
+ * for a call that is not about one session.
+ */
+setCallSession((tool, args, result) => {
+    const found = describerOf(tool);
+
+    if (found?.spec.session === undefined) {
+        return undefined;
+    }
+
+    const { record, spec } = found;
+    let said;
+
+    try {
+        said = spec.session(
+            structuredClone(args),
+            result === undefined
+                ? undefined
+                : Object.freeze({
+                      text: typeof result.text === "string" ? result.text : "",
+                      details: structuredClone(result.details),
+                      isError: result.isError === true,
+                  }),
+        );
+    } catch (error) {
+        const key = `${record.module}:${tool}:session`;
+
+        if (!toldFailures.has(key)) {
+            toldFailures.add(key);
+            console.error(`${record.title}: finding the session of a ${tool} call failed`, error);
+        }
+
+        return undefined;
+    }
+
+    if (typeof said !== "object" || said === null) {
+        return undefined;
+    }
+
+    const kicker = typeof said.kicker === "string" ? said.kicker.replace(/\s+/g, " ").trim() : "";
+
+    if (kicker === "" || kicker.length > 60) {
+        return undefined;
+    }
+
+    return {
+        kicker,
+        ...(typeof said.address === "string" && said.address !== ""
+            ? { address: said.address }
+            : {}),
     };
 });
 
@@ -2163,6 +2220,65 @@ export function sessionChips(session) {
     cachedChips.set(session, { revision, chips });
 
     return chips;
+}
+
+/** The tones a session's status can have: each has its color (`style.css`, `.session-status`). */
+const STATUS_TONES = new Set(["working", "waiting", "failed", "review", "open", "done", "quiet"]);
+/** The longest a status's label shows. */
+const SESSION_STATUS_TEXT = 32;
+/** Statuses stay valid until the server replaces the session or an extension changes what it adds, as chips do. */
+const cachedStatus = new WeakMap();
+
+/**
+ * Where a session stands, in a word or two, for the cards of linked sessions in transcripts and the list of them: the
+ * first module's `{ label, tone, title }` that gives one (`pocket.sessionStatus`), else what the app knows of it.
+ */
+export function sessionStatus(session) {
+    const revision = store.state.extensionsRev;
+    const cached = cachedStatus.get(session);
+
+    if (cached?.revision === revision) {
+        return cached.status;
+    }
+
+    let status;
+
+    for (const { record, spec } of added("sessionStatus")) {
+        const said = drawCall(record, spec.status, session, null, "sessionStatus.status");
+
+        if (typeof said?.label === "string" && said.label.trim() !== "") {
+            status = {
+                label: cutText(said.label, SESSION_STATUS_TEXT),
+                tone: STATUS_TONES.has(said.tone) ? said.tone : "quiet",
+                title: typeof said.title === "string" ? said.title : said.label,
+            };
+            break;
+        }
+    }
+
+    status ??= ownStatus(session);
+    cachedStatus.set(session, { revision, status });
+
+    return status;
+}
+
+/** What the app itself knows of where a session stands. */
+function ownStatus(session) {
+    if (session.archived) {
+        return { label: "archived", tone: "done", title: "Archived" };
+    }
+
+    if (session.waiting) {
+        return { label: "waiting on you", tone: "waiting", title: "A call waits for approval" };
+    }
+
+    if (session.failed) {
+        return { label: "failed", tone: "failed", title: session.failure ?? "Its last run failed" };
+    }
+
+    return session.busy
+        ? { label: "working", tone: "working", title: "Pi works there now" }
+        : { label: "idle", tone: "quiet", title: "Nothing runs there now" };
 }
 
 /** Words stay valid until the server replaces the session or an extension changes what it adds. */

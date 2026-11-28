@@ -533,6 +533,16 @@ Since 0.20.0 · Experimental
 
 Adds chips under the titles of rows in the session list, such as tags. Each row calls `chips` when it draws. Unchanged rows can skip a draw. See [`SessionChipsSpec`](#sessionchipsspec) and [`SessionChip`](#sessionchip). A row with chips is taller. The space beside them opens the session, as the row does.
 
+### `sessionStatus`
+
+```ts
+sessionStatus(spec: SessionStatusSpec): Added<SessionStatusSpec>;
+```
+
+Since 0.31.0 · Experimental
+
+Says where sessions stand: a pill on the cards of linked sessions in transcripts, and in the top bar's list of the sessions that a session started. The first module whose `status` gives one for a session wins; without one, the app says what it knows (working, idle, waiting on you, failed, archived). See [`SessionStatusSpec`](#sessionstatusspec).
+
 ### `sessionAction`
 
 ```ts
@@ -1085,6 +1095,28 @@ Since 0.20.0 · Experimental
 
 A `chips` that throws stops its module in that browser, as a failed module stops.
 
+### `SessionStatusSpec`
+
+```ts
+interface SessionStatusSpec {
+    id: string;
+    status: (session: SessionInfo) => SessionStatusInfo | null;
+}
+
+interface SessionStatusInfo {
+    label: string;
+    tone?: "working" | "waiting" | "failed" | "review" | "open" | "done" | "quiet";
+    title?: string;
+}
+```
+
+Since 0.31.0 · Experimental
+
+- `status`: the session's status, or null. Keep it fast, and do not call `pocket` in it. When the state it reads changes, give `update` a new function.
+- `label`: its words. Past 32 characters, they are cut with "…".
+- `tone`: its color. Another value gives `quiet`.
+- `title`: its tooltip. By default, its label.
+
 ### `SessionActionSpec`
 
 ```ts
@@ -1368,6 +1400,7 @@ interface ToolCallSpec<A = Record<string, unknown>> {
     label: (args: A) => string;
     subject?: (args: A) => string;
     summary?: (args: A) => CallSummary;
+    session?: (args: A, result: CallResultInfo | undefined) => CallSession | null;
 }
 ```
 
@@ -1379,6 +1412,7 @@ How the calls of one tool show, from their arguments.
 - `label`: the words of the call's line, such as `"start session"`.
 - `subject`: what the call acts on.
 - `summary`: how a group of calls counts this call. See [`CallSummary`](#callsummary).
+- `session` (0.31.0, experimental): the linked session that the call starts or messages, as `{ kicker, address }`, or null. The call then shows as a card of that session in its place, not in a group. `result` is `{ text, details, isError }`, or undefined while the call runs. [How tool calls show](../tool-calls.md#calls-about-a-linked-session) tells you more.
 - `icon`, `iconPath`: the call's icon, as for a sidebar row.
 
 Each function gets a copy of the call's arguments. What it returns shows as one line of text, never as HTML. When a function throws, or returns something that is not text, the call shows the default way. The browser's console has the error.

@@ -1,6 +1,7 @@
 // The open sheet: which component shows it. The sheets themselves are in web/sheets/, and a few beside their features
 // (notify.js, share.js).
 import { ExtensionSheet, onExtensionsGone } from "./extension-ui.js";
+import { LinkedSheet } from "./linked-sessions.js";
 import { NotificationsSheet } from "./notify.js";
 import { ShareSheet } from "./share.js";
 import { AppearanceSheet } from "./sheets/appearance.js";
@@ -186,6 +187,9 @@ function sheetBody(sheet) {
             break;
         case "artifacts":
             body = html`<${ArtifactsSheet} />`;
+            break;
+        case "linked":
+            body = view.conversation ? html`<${LinkedSheet} />` : null;
             break;
         case "all-artifacts":
             body = html`<${AllArtifactsSheet} />`;

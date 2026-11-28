@@ -17,7 +17,7 @@ import { routeSliding } from "./back.js";
 import { browserAvailable, setBrowserOpen } from "./browser.js";
 import { describeCall, describersRevision } from "./calls.js";
 import { DiffBlock } from "./diff.js";
-import { LinkedSessions } from "./linked-sessions.js";
+import { LinkedCall, SessionStatus } from "./linked-sessions.js";
 import { markdownRevision } from "./markdown-ext.js";
 import { personStorage } from "./person-storage.js";
 import { quoteParts } from "./quote-text.js";
@@ -53,6 +53,7 @@ import {
     short,
     shortError,
     STOPPED,
+    callSession,
     summarize,
     testOutcome,
     withoutNotes,
@@ -627,11 +628,14 @@ function LinkedMessage({ entry, view, address, text, attachments, fresh }) {
                         <span class="linked-tag">Linked session</span>
                         ${entry.at && html`<span>· ${clock(entry.at)}</span>`}
                     </span>
-                    <span
-                        class=${`linked-name ${name ? "" : "unknown"}`}
-                        data-part="linked-name"
-                    >
-                        ${name ?? "A session you cannot open"}
+                    <span class="linked-title">
+                        <span
+                            class=${`linked-name ${name ? "" : "unknown"}`}
+                            data-part="linked-name"
+                        >
+                            ${name ?? "A session you cannot open"}
+                        </span>
+                        ${session && html`<${SessionStatus} session=${session} />`}
                     </span>
                 </span>
                 ${
@@ -1868,6 +1872,31 @@ function InlineRow({ item, results, slots, approvals, busy, conversationId }) {
         slot?.taskId === undefined
             ? undefined
             : approvals.find((each) => each.taskId === slot.taskId);
+    const said = callSession(block, result);
+
+    if (said !== undefined) {
+        return html`<div class="inline-row">
+            ${item.anchors.map(
+                (entryId) => html`<span class="entry-anchor" id=${`entry-${entryId}`}></span>`,
+            )}
+            <${LinkedCall} said=${said} time=${entry?.at === undefined ? "" : clock(entry.at)}>
+                <div class="timeline linked-call-step">
+                    <${ToolStep}
+                        call=${block}
+                        result=${result}
+                        slot=${slot}
+                        approval=${approval}
+                        entryId=${entry?.id}
+                        streaming=${entry === undefined}
+                        canRun=${canRun}
+                        busy=${busy}
+                        conversationId=${conversationId}
+                    />
+                </div>
+            <//>
+        </div>`;
+    }
+
     const published =
         result !== undefined &&
         !result.isError &&
@@ -2459,7 +2488,7 @@ function History({ firstId, results, keepPlace, conversationId }) {
                       null,
                       { prefix: "h" },
                   ),
-        [history, entries],
+        [history, entries, describersRevision()],
     );
 
     if (history === null) {
@@ -2781,11 +2810,31 @@ function rowDeps(entry) {
             const id = view.linkedPeers?.[address];
             const session = store.state.sessions.find((each) => each.id === id);
 
-            deps.push(id, session === undefined ? undefined : (session.title ?? ""));
+            // The session itself (a new object for each change the server sends): its status shows on the card.
+            deps.push(id, session, store.state.extensionsRev);
         }
     }
 
     return deps;
+}
+
+/** What a linked session's card in place of a call shows: the session, and the modules that say where it stands. */
+function linkedDeps(block, results) {
+    const said = callSession(block, results.get(block.id));
+
+    if (said === undefined) {
+        return [];
+    }
+
+    const id =
+        said.address === undefined ? undefined : store.state.view.linkedPeers?.[said.address];
+
+    return [
+        said.kicker,
+        id,
+        store.state.sessions.find((each) => each.id === id),
+        store.state.extensionsRev,
+    ];
 }
 
 /** What a tool call's line shows besides the call: its result, its live slot, who decided on it, what it made. */
@@ -2910,6 +2959,8 @@ function Items({ items, results, slots, approvals, busy, past = false, conversat
                     conversationId,
                     item.anchors.join(),
                     ...callDeps(block, results, slots, approvals),
+                    // A linked session's card: its name and status, as the server and modules say them.
+                    ...linkedDeps(block, results),
                 ]}
             >
                 <${InlineRow}
@@ -3581,7 +3632,8 @@ export function Transcript() {
     const partial = partialEntry(view.live.generation?.message?.blocks ?? []);
     const items = useMemo(
         () => itemsOf(rows.slice(start), partial, { from }),
-        [rows, start, partial, from],
+        // A module that says which calls are about a linked session takes them out of their groups (`callSession`).
+        [rows, start, partial, from, describersRevision()],
     );
     const results = useMemo(() => {
         const map = new Map();
@@ -4070,7 +4122,6 @@ export function Transcript() {
             data-part="transcript"
             ref=${column}
         >
-            <${LinkedSessions} />
             ${
                 conversation.forkedFrom &&
                 sessionsLoaded &&

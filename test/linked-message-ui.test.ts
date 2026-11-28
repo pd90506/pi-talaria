@@ -118,6 +118,7 @@ test("a linked session's message is a card that names its session and opens it",
         lead: string;
         routing: boolean;
         more: string;
+        status: string;
     }>(`
         const card = document.querySelector(${JSON.stringify(CARD)});
         return JSON.stringify({
@@ -128,11 +129,14 @@ test("a linked session's message is a card that names its session and opens it",
             lead: card.querySelector(".linked-body .md > p:first-child").textContent,
             routing: card.textContent.includes("written by another session's agent"),
             more: card.querySelector(".linked-more")?.textContent.trim(),
+            status: card.querySelector(".session-status")?.textContent.trim(),
         });
     `);
 
     assert.equal(card.from, "linked");
     assert.equal(card.tag, "Linked session");
+    // Where its session stands, after its name: here, nothing runs there.
+    assert.equal(card.status, "idle");
     // Markdown, not the raw text: a list, code, and the main point as its own first paragraph.
     assert.equal(card.items, 14);
     assert.deepEqual(card.code, ["npm run check", "web/running-board.js"]);

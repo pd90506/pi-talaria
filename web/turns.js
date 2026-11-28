@@ -187,6 +187,20 @@ export function setCallSummary(summary) {
     ownSummary = summary;
 }
 
+/**
+ * The linked session a call starts or messages (`pocket.toolCall`'s `session`): `extension-ui.js` sets it, and it gives
+ * `{ kicker, address? }` for `(tool, args, result)`, or undefined for a call that shows in its group.
+ */
+let ownSession = () => undefined;
+
+export function setCallSession(session) {
+    ownSession = session;
+}
+
+/** The linked session a call is about, as a card in the transcript shows it; undefined for any other call. */
+export const callSession = (block, result) =>
+    block.type === "toolCall" ? ownSession(block.name, block.args ?? {}, result) : undefined;
+
 /** Calls whose verb depends on what they were asked to do: listing or cancelling schedules, denying a call. */
 function byAction(name, args) {
     const scheduling = name === "schedule" || name === "session_schedule";
@@ -349,7 +363,7 @@ export function itemsOf(rows, partial, { prefix = "", from = null } = {}) {
             const growing = streaming && index === entry.blocks.length - 1;
 
             // A page shown in the reply sits between the words around it, not folded into a group of steps.
-            if (block.type === "toolCall" && isInlineCall(block)) {
+            if (block.type === "toolCall" && (isInlineCall(block) || callSession(block))) {
                 words = null;
                 close();
                 let key = `${prefix}i${block.id || `${anchor}:${inlines++}`}`;

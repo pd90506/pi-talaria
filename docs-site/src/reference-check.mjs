@@ -104,6 +104,7 @@ export const PAGES = {
         "SessionInfo",
         "SessionChip",
         "SessionChipsSpec",
+        "SessionStatusSpec",
         "SessionActionSpec",
         "SessionFilterSpec",
         "SessionSearchSpec",
