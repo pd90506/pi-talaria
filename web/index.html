@@ -10,7 +10,9 @@
         <meta name="theme-color" content="#262624" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <!-- Not black-translucent: that draws the page under the status bar, where iOS 26 blurs it. -->
+        <!-- The page starts below the status bar. Drawn under it (black-translucent, or an app added before this tag), iOS 27
+             blurs the top ~110px, the top bar's title too, and nothing in the page can turn that off. iOS reads this only
+             when the app is added to the Home Screen: an older icon must be removed and added again. -->
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <title>Pi Pocket</title>
         <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
@@ -79,7 +81,7 @@
         </script>
     </head>
     <body>
-        <!-- The status bar's ground, in the window's color (style.css): iOS 26 takes the bar's color from it, not blurred. -->
+        <!-- The status bar's ground, in the window's color (style.css): iOS 26 and later take the bar's color from it. -->
         <div class="status-cover" aria-hidden="true"></div>
         <!-- The same boot screen the app shows while it starts (Boot in ui.js), so nothing jumps when the script takes over. -->
         <div id="app">
