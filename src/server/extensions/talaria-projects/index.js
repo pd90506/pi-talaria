@@ -667,6 +667,13 @@ export default function setup(pocket) {
         const helpers = thread.helpers ?? [];
         const back = () => view(helper ? { thread: thread.id } : null);
 
+        // The browser's back (Safari's swipe, the back button) does what the head's Back does: to the threads, not
+        // past the panel; from a helper, to its thread first. An older app has no `useBack`.
+        if (typeof pocket.useBack === "function") {
+            pocket.useBack(true, () => view(null));
+            pocket.useBack(Boolean(helper), () => view({ thread: thread.id }));
+        }
+
         const archive = async (archived) => {
             setBusy(true);
             setMenu(false);
