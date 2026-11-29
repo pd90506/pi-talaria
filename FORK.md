@@ -5,12 +5,12 @@ pi-talaria ([pd90506/pi-talaria](https://github.com/pd90506/pi-talaria)) is a fo
 ## The fork point
 
 - **Fork point:** `8892071f` ("Merge pull request #385 from TannerMidd/docs/main-readme-refresh", 2026-11-22). It is `git merge-base upstream/main main`.
-- **Since then:** 46 PRs on `main` (#1 to #48; #3, #44, and #49 were closed without a merge). Upstream had no new commits when this file was written (2026-11-28).
+- **Since then:** 47 PRs on `main` (#1 to #50; #3, #44, and #49 were closed without a merge). Upstream had no new commits when this file was written (2026-11-28).
 - **Size:** about 320 files changed, +17,600 and −41,700 lines. Most of the removed lines are features that a single-user install does not need (see [Removed features](#removed-features)).
 - **Names that stay upstream's:** the package is still `pi-pocket` (`package.json`, version 0.30.1, with upstream's `repository` and `homepage`), the command is `pi-pocket`, and the environment variables are `PI_POCKET_*`. Only new settings use `PI_TALARIA_*`. Keep it so: a rename touches every file and makes each sync a conflict.
 - **Data folder:** the code default is still `~/.pi-pocket`, or `PI_POCKET_DIR` (`src/server/config.ts`, `src/launcher/data-dir.ts`). This install runs with `--data ~/.pi-talaria` from its systemd unit, with `PI_CODING_AGENT_DIR=~/.pi-talaria/agent`. The docs say `~/.pi-pocket` for the default; read it as "the data folder".
 - **Stored data:** `DATA_VERSION` is 1 and `READABLE_FROM` is 0 (`src/server/data-version.ts`, from #30). No fork PR raised them. The only document kind removed is `pocket.memory` (#20); the fork added no document kind to `src/server/docs.ts`. Its own documents use module names (`x.talaria-projects.projects`).
-- **Extension API level:** `POCKET_API` is still 2. The new `pocket` members (#8, #15, #37, #46, #47) are experimental, marked "0.31.0" in [api-versions.md](docs/extensions/reference/api-versions.md).
+- **Extension API level:** `POCKET_API` is still 2. The new `pocket` members (#8, #15, #37, #46, #47, #50) are experimental, marked "0.31.0" in [api-versions.md](docs/extensions/reference/api-versions.md).
 
 ## How to read an entry
 
@@ -181,6 +181,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/back.js` is upstream's; check its tests on each sync.
 - **Upstream:** yes for `pocket.useBack` and the framed-history fix.
 
+### #50 A thread's card opens it in the Threads panel (`42425413`)
+
+- **What:** in a coordinator, a thread's card (**Open**, or its head) opens the thread in the Threads panel, not in full view; on a phone, back from it goes to the coordinator. `open(session)` on `pocket.sessionStatus` lets a module open a session in a place of its own.
+- **Why:** the coordinator stays in view while a thread is read.
+- **Files:** `web/linked-sessions.js`, `web/transcript.js`, `web/extension-ui.js`, `web/style.css`, `types/pocket.d.ts`, `talaria-projects/index.js`, `docs/extensions/reference/pocket.md`, `docs/extensions/tool-calls.md`, `docs/extensions/browser-modules.md`.
+- **Kind:** Core extension point (C7) with Projects as its user (C15).
+- **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
+- **Upstream:** yes for `sessionStatus.open`, with #46.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
@@ -267,7 +276,7 @@ The `upstream` remote is fetch-only. Never push to it.
     git log --oneline $(git merge-base origin/main upstream/main)..upstream/main
     ```
 
-3. **Merge on a branch, not on `main`.** Use a merge, not a rebase: the fork's 46 PRs stay as they are, and the next merge-base moves forward.
+3. **Merge on a branch, not on `main`.** Use a merge, not a rebase: the fork's 47 PRs stay as they are, and the next merge-base moves forward.
 
     ```sh
     git switch -c sync/upstream-$(date +%F) origin/main

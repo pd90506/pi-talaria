@@ -104,6 +104,6 @@ To stop the module, turn it off in App menu → **Extensions**. To remove it, de
 - Read [the rules that are easy to break](../extensions.md#rules-that-are-easy-to-break) before you share a module.
 - Test the module: see [Testing](testing.md).
 - Add a page or a button to the app: see [Adding to the app](app.md).
-- Share the module with other people: see Publishing to the gallery.
+- Share the module with other people: give them the file. pi-talaria has no extension gallery.
 
 The tests of Pi Pocket load this module, and use its tool: [examples/my-words.ts](../examples/my-words.ts).

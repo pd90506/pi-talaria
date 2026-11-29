@@ -1,13 +1,13 @@
 # Policies for extension authors and contributors
 
-The guides tell how to do a thing. These policies tell what is permitted, and what Pi Pocket promises. They are for people who write extensions, share them in the gallery, review them, or change Pi Pocket itself.
+The guides tell how to do a thing. These policies tell what is permitted, and what Pi Pocket promises. They are for people who write extensions, share them, review them, or change Pi Pocket itself. In pi-talaria, [AGENTS.md](../../../AGENTS.md#this-fork-pi-talaria) adds the fork's rules, and [FORK.md](../../../FORK.md) records each change against upstream.
 
 ## How to read them
 
 - **Must** and **do not** are rules. **Should** is a strong recommendation. **Can** and **may** give a choice.
-- Each rule has an ID: C for [core or extension](core-or-extension.md), A for [the API](api-stability.md), S for [security](security-model.md), and G for the gallery. Use the ID in issues and reviews, for example "G14".
+- Each rule has an ID: C for [core or extension](core-or-extension.md), A for [the API](api-stability.md), S for [security](security-model.md), and G for upstream's gallery (not in pi-talaria). Use the ID in issues and reviews, for example "C7".
 - Each rule has a reason. When a case is not in the rules, use the reasons to decide.
-- These pages collect rules from [extensions.md](../../extensions.md), [SECURITY.md](../../../SECURITY.md), and the gallery's index, and add their own. When they do not agree, tell us in an issue. Until it is fixed, obey the stricter text.
+- These pages collect rules from [extensions.md](../../extensions.md), [SECURITY.md](../../../SECURITY.md), and upstream's gallery index, and add their own. When they do not agree, tell us in an issue. Until it is fixed, obey the stricter text.
 
 ## The policies
 
@@ -17,7 +17,7 @@ The guides tell how to do a thing. These policies tell what is permitted, and wh
 
 **[The security model for extension authors](security-model.md).** What a module can do, and who can reach it. A drop-in runs with the owner's rights, and a browser module with the rights of the person whose tab loads it. The page tells who reaches routes and commands, which input is untrusted, where secrets must not go, and what policy hooks do not see.
 
-**Gallery entries and their review.** The rules for an entry in the gallery's index, what its checks and its maintainers check, and what gets refused. It also tells how updates are reviewed, and what happens to entries that are abandoned, revoked, or removed.
+**Gallery entries and their review.** Upstream's rules for its extension gallery. pi-talaria removed the gallery and that page (#13).
 
 ## Changes to these pages
 
