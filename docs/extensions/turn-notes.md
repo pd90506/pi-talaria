@@ -12,7 +12,7 @@ An extension can add a short note for the model to a person's message. For examp
 - The model reads the note's source first: `Note from extension <name>:` on its own line, then the text. `<name>` is the name the module gave to `annotateTurns`, and a note cannot change it. So a note that tries to look like a person or another source still shows where it came from. Pi Pocket writes this label into the stored entry one time, when it stores the note.
 - A note never starts a run. The person's message starts the run, as usual.
 - Pi Pocket writes the text one time and does not compute it again. Nothing older in the transcript changes, so the provider's prompt cache stays valid for each earlier request.
-- The transcript shows the note as "Note for Pi from `name`", with its first 3 lines of text. A tap shows all of it. It never shows as a person's words.
+- The transcript does not show the note by default: it is for the model. With **Appearance → Show notes for Pi** on (per browser), it shows as "Note for Pi from `name`", with its first 3 lines of text. A tap shows all of it. It never shows as a person's words. The setting changes only what the browser draws: the stored entry and what the model reads stay the same.
 
 ## Which messages get notes
 

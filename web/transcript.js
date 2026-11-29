@@ -2643,9 +2643,16 @@ function NoteEntry({ entry }) {
     </div>`;
 }
 
-/** An extension's note for Pi (`host.annotateTurns`), never the person's words. */
+/**
+ * An extension's note for Pi (`host.annotateTurns`), never the person's words. It is for the model, so it shows only
+ * with Appearance's Show notes for Pi on; the model reads it either way.
+ */
 function TurnNoteEntry({ entry }) {
     const [open, setOpen] = useState(false);
+
+    if (prefs().showTurnNotes !== true) {
+        return null;
+    }
 
     return html`<div class="note-line turn-note" id=${`entry-${entry.id}`}>
         <span class="muted">Note for Pi from ${entry.source}:</span>
@@ -2813,6 +2820,11 @@ function rowDeps(entry) {
             // The session itself (a new object for each change the server sends): its status shows on the card.
             deps.push(id, session, store.state.extensionsRev);
         }
+    }
+
+    // Show notes for Pi: a note drawn before the switch shows or goes with it.
+    if (entry.kind === "turnNote") {
+        deps.push(prefs().showTurnNotes === true);
     }
 
     return deps;
