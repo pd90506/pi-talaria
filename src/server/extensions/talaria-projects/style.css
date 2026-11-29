@@ -590,6 +590,81 @@
     border-bottom: 1px solid var(--hair);
 }
 
+/* A thread's checklist, under its head: the header and the count, then its steps; a tap on the head folds it. */
+.talaria-checklist {
+    flex: none;
+    max-height: 40%;
+    overflow-y: auto;
+    padding: 6px 12px 8px;
+    border-bottom: 1px solid var(--hair);
+}
+
+.talaria-checklist-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.talaria-checklist-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-checklist-count {
+    flex: none;
+    color: var(--muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.talaria-checklist-steps {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    line-height: 19px;
+}
+
+.talaria-checklist-steps li {
+    display: flex;
+    gap: 8px;
+}
+
+.talaria-checklist-mark {
+    flex: none;
+    width: 14px;
+    text-align: center;
+}
+
+.talaria-checklist-steps li[data-state="done"] {
+    color: var(--muted);
+}
+
+.talaria-checklist-steps li[data-state="done"] .talaria-checklist-mark {
+    color: var(--ok);
+}
+
+.talaria-checklist-steps li[data-state="doing"] .talaria-checklist-mark {
+    color: var(--accent);
+}
+
+.talaria-checklist-steps li[data-state="todo"] {
+    color: var(--muted);
+}
+
 .talaria-thread-head .icon-button {
     width: 32px;
     height: 32px;

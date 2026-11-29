@@ -15,13 +15,14 @@ import {
     section,
     type ToolExecutionApi,
     type ToolRegistration,
+    type Tx,
     wrapTool,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 // Types only: at run time this module uses nothing of Pi Pocket's but the host and web.
 import type { ExtensionWeb, PocketHost, WebHandler } from "../host.ts";
 import type { Turn } from "../turn-notes.ts";
-import type { PrWatch } from "../docs.ts";
+import { SessionsDoc, type PrWatch } from "../docs.ts";
 import type { SessionMessage } from "../session-messages.ts";
 import { PROJECTS_PIP_EXTENSION } from "../pip.ts";
 import { expandHome, inPipCopy, pipRoot } from "../talaria-pip.ts";
@@ -94,6 +95,90 @@ export const ThreadReports = defineDoc<{ items: Record<string, ThreadReport> }>(
     checkpointWhen: () => false,
     initial: () => ({ items: {} }),
 });
+
+/** One step of a thread's checklist: done, in progress, or not started. Stored data: never rename a field. */
+export type ChecklistStep = { state: "done" | "doing" | "todo"; text: string };
+
+/** A thread's checklist, as it last posted it (`project_thread checklist`). Stored data: never rename a field. */
+export type Checklist = { header: string; steps: ChecklistStep[]; at: number };
+
+/** Each thread's checklist, by its session id. Stored data: never rename the kind. */
+export const Checklists = defineDoc<{ items: Record<string, Checklist> }>({
+    kind: "x.talaria-projects.checklists",
+    version: 1,
+    scope: "session",
+    checkpointWhen: () => false,
+    initial: () => ({ items: {} }),
+});
+
+/** The most steps a checklist holds, and the longest line. */
+const MAX_STEPS = 20;
+const MAX_STEP = 160;
+
+/** A checklist from its text: a header, a blank line, then one step per line that starts with ✓, ✱, or ○. */
+export function parseChecklist(text: string): Omit<Checklist, "at"> {
+    const lines = text
+        .split("\n")
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .filter((line) => line !== "");
+    const marks: Record<string, ChecklistStep["state"]> = {
+        "✓": "done",
+        "✔": "done",
+        "✱": "doing",
+        "*": "doing",
+        "○": "todo",
+        "◯": "todo",
+    };
+    const steps: ChecklistStep[] = [];
+    let header = "";
+
+    for (const line of lines) {
+        const mark = [...line][0]!;
+        const state = marks[mark];
+
+        if (state === undefined) {
+            if (steps.length === 0 && header === "") {
+                header = line.slice(0, MAX_STEP);
+                continue;
+            }
+
+            throw new Error(
+                `Each step starts with ✓ (done), ✱ (in progress), or ○ (not started): ${JSON.stringify(line.slice(0, 60))}.`,
+            );
+        }
+
+        const words = line.slice(mark.length).trim();
+
+        if (words !== "") {
+            steps.push({ state, text: words.slice(0, MAX_STEP) });
+        }
+    }
+
+    if (steps.length === 0) {
+        throw new Error(
+            "A checklist is a short header, a blank line, then one step per line that starts with ✓, ✱, or ○.",
+        );
+    }
+
+    if (steps.length > MAX_STEPS) {
+        throw new Error(`A checklist holds ${String(MAX_STEPS)} steps at most.`);
+    }
+
+    return { header, steps };
+}
+
+/** A checklist in a line: how many steps are done, and the one in progress (or the next). */
+export function checklistLine(list: Pick<Checklist, "steps">): string {
+    const done = list.steps.filter((each) => each.state === "done").length;
+    const now =
+        list.steps.find((each) => each.state === "doing") ??
+        list.steps.find((each) => each.state === "todo");
+
+    return `${String(done)}/${String(list.steps.length)}${now === undefined ? "" : ` · ${now.text}`}`;
+}
+
+/** The longest thread title, in characters. */
+const MAX_TITLE = 80;
 
 /**
  * A handoff from PiP to a project's coordinator: which PiP conversation, and the person's messages there it copied
@@ -384,6 +469,9 @@ export const COORDINATOR_WITHOUT = [
     "codemode",
 ] as const;
 
+/** Tools that wait for the person: refused in a coordinator, whose thread reports would wait with them (`decision` does not). */
+export const COORDINATOR_DECIDES = ["ask"] as const;
+
 /** Text from a model made safe to sit inside the project's tags: it cannot open or close one of them. */
 function untagged(text: string): string {
     return text.replace(
@@ -431,6 +519,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         '- When you pass on what the person asked (a new thread or a follow-up), attach their message instead of retyping it: cite: 1 (or 2 to 5 when the ask spans their newest messages) copies it whole as <cited author="user">, with the paths of the files they attached. Use quotes (their exact words, checked against what they typed here) only when just part of a message belongs. Never present your paraphrase as their words.',
         "- Your own text is the brief around their words: only what the thread cannot get from them, its folder, AGENTS.md, or project memory (the goal in a line, context and files that matter, limits, what done means). A follow-up is a few lines: what is new, with their words cited. Do not repeat what the thread already has: its task, the project's rules, or how to test, merge, or deploy.",
         "- Routing: one thread per goal, the way a person would file it. A goal is the outcome the person will come back to look for (a feature, a bug, a question, a document), not a single step. (1) Find the goals in the message; several asks that serve one goal are one goal. (2) An ask continues an existing thread when it serves that thread's goal or works on what it delivered: a follow-up, a fix, a tweak, a new bug in what it built, the next step, a check or a test of its change, its merge, its cleanup (its dev instance, its worktree), even if that thread already finished or was resolved (sending to it reopens it). (3) Research and the change it leads to are one goal: the thread that found the cause makes the fix. (4) An ask with a different goal gets its own thread, even when it touches the same repository or files. Do not split one goal across threads, and do not bundle different goals into one. (5) If two working threads would edit the same files, say so and let one wait for the other. (6) In your reply, say where each goal went and why.",
+        '- A thread\'s title is how the person finds it again, in a list of all their threads. Name the goal, not the step: lead with the verb of what the person wants (when you cannot tell the goal, use their verb), one goal, the feature, bug, or question in their words (not names from the code), 3 to 6 words, in sentence case, in their language, making sense on its own, without the project\'s name, ids, paths, or PR numbers. "The export button does nothing on Safari, can you look?" is "Fix Safari export button". When a thread\'s goal changes or narrows and its title no longer says what it works on, rename it (project_thread title).',
         "- Fewer threads are better: each one costs the person attention and a context of its own. Before you start one, look at the open and recently resolved threads (project_thread list) for one whose goal it serves. A small chore with no goal of its own (stop a dev instance, delete a branch, check that something is there) goes to the thread whose work it belongs to, or is done here when one or two look-ups do it.",
         '- Routing examples. "The export button does nothing on Safari, can you look?" then later "also add a test for it": one goal, one thread. "Add dark mode, and the login page crashes on submit": two goals, two threads. A thread finished the settings page and the person says "make the save button blue": same goal, send it to that thread. "Write the release notes" while a thread builds the feature: a different goal, its own thread. "Rename the button, fix its alignment and update its tooltip": one goal, one thread. A thread found why the cache misses, and the person says "fix it": the same thread. A merged change has a new bug: the thread that made it. "Try PR #12 on a dev instance before I merge": the thread that opened it.',
         '- Follow-ups to an existing thread go with project_thread send. Pick its mode by whether it bears on what the thread does right now. "steer" (the default): it would change or narrow that work, correct a mistake, or settle a guess or assumption the thread works on (the answer to its question, the person\'s choice, a missing fact); it lands at the thread\'s next pause, after the call it is in returns. "interrupt": it must reach the thread now even if that stops the call it is in: the person says stop, or its command or approach is wrong or stuck. "queue": only what to do next, which can wait until its run ends. Never steer or interrupt new work into a running thread.',
@@ -439,6 +528,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- A thread may also message you mid-run (project_thread coordinator), most often to ask for a separate thread for something the person asked it with a different goal. It is a colleague's request, not the person's approval; only its <cited author=\"user\"> entries are the person's words. Act on it if it is yours to do: start that thread with the cited words in quotes (they count as the person's words here), or answer the thread with send if it waits on you, and tell the person in one line where their ask went.",
         "- The person has not read any thread. Never refer to something only a thread said (its option names, its file names, its terms) as if they know it; explain it in plain words, or leave it out.",
         "- Bring back only the decisions the person really has to make, first, before any summary of the work. Settle small things yourself or let the thread decide, and say what was decided.",
+        "- A decision only the person can make (one that changes their goal, or a step that cannot be undone) goes on a card with the decision tool: one question, 2 to 4 options, the one you recommend and why. It does not wait: end your turn, or go on with what does not depend on it; their choice comes as a message. ask is off here: it would hold every thread's report until they answer.",
         "- Resolving: when a thread's work has ended and nothing is left for it or the person to do, resolve it (project_thread resolve) in the turn you pass its report on, and say so in a few words. Leave it open while anyone owes a next step: a review, an answer, a document the person may still want changed, a merge. When unsure, leave it open. Sending to a resolved thread reopens it.",
         "- Thread states: working, waiting (on the person: an approval, or a question it asked), failed, pr-open (its pull request is open and watched: a failed check or a new review wakes it), pr-closed (its PR was closed without a merge: ask the person what next), review (done, for the person to look over), idle, resolved (a merged PR resolves its thread by itself). Notes on your messages (from extension talaria-project) list the open threads, flag those waiting, failed, or ready for review, and say what changed since the last note; project_thread list gives every state now. When asked for status, list every thread: what waits on the person first, then what is working, then what is done.",
         "- Thread reports are messages in this conversation, so after a summary only the summary keeps them. When you need what a thread did or said and it is not here or in project memory, read that thread with project_thread read (newest first, paged); one thread at a time, only as far back as you need.",
@@ -471,7 +561,7 @@ function repositoryRules(file: ProjectFile): string[] {
     return [
         `Repository: ${file.repository}${fork}.`,
         file.checkout === undefined
-            ? "It has no local checkout yet. Before work in it, ask the person (with the ask tool) whether to bind a checkout this machine has (project_repo find lists them) or let the app clone it (project_repo clone, to a place they pick); do it with project_repo bind or clone once they answer, never before."
+            ? "It has no local checkout yet. Before work in it, ask the person (on a decision card) whether to bind a checkout this machine has (project_repo find lists them) or let the app clone it (project_repo clone, to a place they pick); do it with project_repo bind or clone once they answer, never before."
             : `Its local checkout is ${JSON.stringify(file.checkout)}: start threads that change the code there. To use another one, project_repo bind or clone, when the person asks.`,
     ];
 }
@@ -490,6 +580,8 @@ function threadRules(project: { id: string; file: ProjectFile }): string {
         "  - Reading or searching across several files to answer a question (where something is handled, how a part works, what calls it), or the docs a change needs: one subagent per question, several at once when they are independent. Ask for the answer first, then file:line evidence, in about 200 words, not file contents.",
         "  - Going through logs, test output, a database, or session records; research on the web; a review of your diff before you call the work done.",
         "  - Do it yourself only when it takes one or two tool calls, or when you need the exact lines you are about to edit (read just those lines).",
+        "- When your task has more than a couple of steps, post a checklist when you start (project_thread checklist): a short header, a blank line, then one step per line in the order the work happens, starting with ✓ (done), ✱ (in progress), or ○ (not started). Only your own steps: leave out what the person does (a review, a merge, a choice). Update it as each step completes; each call replaces the whole list. Before your final answer, bring every line to its true end state. The person sees it on your row in the Threads panel and above your conversation.",
+        "- Your title is how the person finds you again. When your goal changes or narrows and the title no longer says what you work on, rename yourself (project_thread title): the goal, verb first, 3 to 6 words, in sentence case, in the person's words and language, without ids, paths, or PR numbers.",
         "- Run long commands (builds, test suites, servers, installs) with the background tool, and read only what failed (search the log), not the whole output. Do not wait on them in the foreground.",
         "- For a large part of your own task that needs a session of its own (a long job the person may want to follow or steer), start a helper with the team tool (start). Helpers work for you, report back to you, and cannot start sessions themselves; what they spend counts against your limit.",
         "- You cannot start threads. When the person asks you here for something with a different goal from your task, do not do it here, and do not give it to a helper: ask the coordinator with project_thread coordinator, attaching their message (cite: 1), tell the person in one line that it went to the coordinator for its own thread, and carry on. Use it only to ask the coordinator for something, never for status or results.",
@@ -497,6 +589,7 @@ function threadRules(project: { id: string; file: ProjectFile }): string {
         "- To coordinate with another thread of this project (shared files, a dependency, a handoff), message it with the team tool (list, then send). Only when your work depends on theirs, or theirs on yours.",
         "- Your final answer is relayed to the coordinator, who passes it on to a person who never reads this thread. Put first anything they must decide, each option in plain words with what happens if chosen and your recommendation; settle small choices yourself. Do not lean on names you made up here without saying what they mean.",
         '- When the task is done, end with a short final answer: what you did, where the results are, and what is left open. Before it, say where you stand with project_thread status: "review" when the person should look something over (a document, a pull request, a change), "waiting" with the question as the note when you need their answer or a decision, "idle" when nothing is left for them. A call waiting for the person\'s approval marks you waiting by itself.',
+        "- A decision only the person can make (one that changes their goal, or a step that cannot be undone) goes on a card with the decision tool, not in your final answer and not with ask: one question, 2 to 4 options, the one you recommend and why. Keep working on the option you recommend while you wait, unless that step cannot be undone; their choice comes as a message here. Use ask only when you cannot go on at all without the answer.",
         "- After you open a pull request, watch it with watch_pr (start): the thread shows as pr-open, a failed check or a new review wakes you, a merge resolves the thread, and a close without a merge shows as pr-closed.",
         "- Write in the language of the person the project is for.",
     ].join("\n");
@@ -941,6 +1034,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         web.route("GET", "projects", async (request) => {
             const doc = await request.snapshot(Projects, request.context);
             const reports = (await request.snapshot(ThreadReports, request.context))?.items ?? {};
+            const lists = (await request.snapshot(Checklists, request.context))?.items ?? {};
             const sessions = new Map(
                 (typeof request.sessions === "function" ? request.sessions() : []).map((each) => [
                     each.id,
@@ -1001,6 +1095,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                                 ? {}
                                 : { preview: shown.get(each.id) }),
                             ...(prs.has(each.id) ? { pr: prs.get(each.id)!.number } : {}),
+                            ...(lists[String(each.id)] === undefined
+                                ? {}
+                                : { checklist: lists[String(each.id)] }),
                             lastActive: each.updatedAt,
                             helpers,
                         };
@@ -1501,6 +1598,42 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         ].join("\n");
     }
 
+    /** Gives a thread a new title, as the person would rename it in the session list. */
+    async function retitle(
+        api: {
+            commit: <T>(change: (tx: Tx) => Promise<T>, context: Context) => Promise<T>;
+        },
+        session: ConversationId,
+        given: string | undefined,
+        context: Context,
+    ): Promise<string> {
+        const title = (given ?? "").replace(/\s+/g, " ").trim();
+
+        if (title === "" || [...title].length > MAX_TITLE) {
+            throw new Error(`title needs a title of 1 to ${String(MAX_TITLE)} characters.`);
+        }
+
+        const before = await api.commit(async (tx) => {
+            const meta = (await tx.doc(SessionsDoc)).items[String(session)];
+
+            if (meta === undefined) {
+                throw new Error("That thread is gone.");
+            }
+
+            const was = meta.title;
+
+            meta.title = title;
+
+            return was;
+        }, context);
+
+        web?.send("changed");
+
+        return before === title
+            ? `The thread is already titled ${JSON.stringify(title)}.`
+            : `The thread is now titled ${JSON.stringify(title)}${before === undefined ? "" : ` (was ${JSON.stringify(before)})`}.`;
+    }
+
     const actions = [
         "start",
         "list",
@@ -1510,6 +1643,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         "reopen",
         "coordinator",
         "status",
+        "checklist",
+        "title",
         "pip",
     ] as const;
     const thread = defineTool({
@@ -1519,7 +1654,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             "start (folder, title, and a self-contained task as message), list (threads by address, with state), " +
             "send (a message to an address; mode steer, interrupt or queue), read (a thread's messages, newest first, paged), " +
             "resolve / reopen (a finished thread), pip (what the person and PiP said before their newest handoff here, newest first, paged). For a thread: coordinator (a message to the coordinator), " +
-            "status (waiting, review or idle, with a note: your state once this run ends). " +
+            "status (waiting, review or idle, with a note: your state once this run ends), " +
+            "checklist (text: your progress, a header and one step per line marked ✓, ✱ or ○; each call replaces it). " +
+            "title (title: a new title, for yourself, or for the thread at to when the coordinator calls it). " +
             "start, send and coordinator take cite (the person's newest messages, copied whole) or quotes (their exact words): passed on as theirs.",
         parameters: obj({
             action: union(actions.map((each) => literal(each))),
@@ -1528,7 +1665,18 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     description: "start: one of the project's folders; left out: the project's own",
                 }),
             ),
-            title: opt(str({ description: "start: the thread's title" })),
+            title: opt(
+                str({
+                    description:
+                        "start, title: the thread's title: the goal, verb first, 3 to 6 words, in the person's words",
+                }),
+            ),
+            text: opt(
+                str({
+                    description:
+                        "checklist: a short header, a blank line, then one step per line starting with ✓ (done), ✱ (in progress), or ○ (not started)",
+                }),
+            ),
             message: opt(str({ description: "start: the task; send, coordinator: the message" })),
             model: opt(
                 str({
@@ -1554,7 +1702,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                         "start, send, coordinator: the person's exact words from this conversation that this passes on, each as they typed it, when only part of a message belongs",
                 }),
             ),
-            to: opt(str({ description: "send, read, resolve, reopen: an address from list" })),
+            to: opt(
+                str({ description: "send, read, resolve, reopen, title: an address from list" }),
+            ),
             status: opt(
                 union([literal("waiting"), literal("review"), literal("idle")], {
                     description:
@@ -1616,9 +1766,26 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     );
                 }
 
+                if (args.action === "checklist") {
+                    const list: Checklist = { ...parseChecklist(args.text ?? ""), at: Date.now() };
+
+                    await api.commit(async (tx) => {
+                        (await tx.doc(Checklists)).items[String(source)] = list;
+                    }, context);
+                    web?.send("changed");
+
+                    return reply(
+                        `Checklist updated: ${checklistLine(list)}. Update it as each step completes, and bring every line to its end state before your final answer.`,
+                    );
+                }
+
+                if (args.action === "title") {
+                    return reply(await retitle(api, source, args.title, context));
+                }
+
                 if (args.action !== "coordinator") {
                     throw new Error(
-                        "A thread uses only the coordinator and status actions: to message another thread, use the team tool.",
+                        "A thread uses only the coordinator, status, checklist, and title actions: to message another thread, use the team tool.",
                     );
                 }
 
@@ -1645,8 +1812,31 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 );
             }
 
-            if (args.action === "coordinator" || args.action === "status") {
+            if (
+                args.action === "coordinator" ||
+                args.action === "status" ||
+                args.action === "checklist"
+            ) {
                 throw new Error(`You are the coordinator: ${args.action} is a thread's action.`);
+            }
+
+            if (args.action === "title") {
+                const target = (await linked.list(source)).find(
+                    (each) => each.address === args.to && each.started === true,
+                );
+
+                if (target?.session === undefined) {
+                    throw new Error("title needs the address of one of your threads, from list.");
+                }
+
+                return reply(
+                    await retitle(
+                        api,
+                        target.session as unknown as ConversationId,
+                        args.title,
+                        context,
+                    ),
+                );
             }
 
             const handoffs = async () =>
@@ -1835,8 +2025,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         },
     });
 
-    /** The tools a coordinator goes without, refused there: it starts threads instead. */
-    const readOnly = COORDINATOR_WITHOUT.map((name) =>
+    /** The tools a coordinator goes without, refused there: it starts threads instead, and puts decisions on cards. */
+    const readOnly = [...COORDINATOR_WITHOUT, ...COORDINATOR_DECIDES].map((name) =>
         wrapTool(
             { name } as ToolRegistration,
             (tool) =>
@@ -1849,7 +2039,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                         if (found?.role === "coordinator") {
                             throw new Error(
-                                `${name} is off in a project's coordinator: it organizes, and threads do the work. Start a thread for this (project_thread start), or send it to the thread whose goal it serves.`,
+                                (COORDINATOR_DECIDES as readonly string[]).includes(name)
+                                    ? `${name} is off in a project's coordinator: it waits, maybe for hours, and every thread's report waits with it. Put the question on a card with the decision tool, which does not wait; the person's choice comes as a message.`
+                                    : `${name} is off in a project's coordinator: it organizes, and threads do the work. Start a thread for this (project_thread start), or send it to the thread whose goal it serves.`,
                             );
                         }
 

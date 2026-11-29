@@ -136,6 +136,7 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "repo_watch",
     "session_watch_pr",
     "ask",
+    "decision",
     "react",
     "design_preview",
     "design_export",

@@ -28,6 +28,7 @@ const ALWAYS_ALLOWED = new Set([
     "codemode",
     "subagent",
     "ask",
+    "decision",
     "react",
 ]);
 /** What the browser may do in plan mode: look at pages, not act on them. */
