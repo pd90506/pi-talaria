@@ -586,9 +586,9 @@ function indexBlock(level: "personal" | "project", folder: string): string {
     ].join("\n");
 }
 
-/** The project memory index a project note gave, as {@link indexBlock} wrote it; undefined when it gave none. */
-function memoryOfNote(note: string): string | undefined {
-    return /<memory level="project"[^>]*>\n[\s\S]*?\n<\/memory>/u.exec(note)?.[0];
+/** A level's memory index a project note gave, as {@link indexBlock} wrote it; undefined when it gave none. */
+function memoryOfNote(note: string, level: "personal" | "project" = "project"): string | undefined {
+    return new RegExp(`<memory level="${level}"[^>]*>\\n[\\s\\S]*?\\n<\\/memory>`, "u").exec(note)?.[0];
 }
 
 /** The open threads a project note listed, one line each; undefined when it listed none. */
@@ -1852,8 +1852,16 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         const earlier = turn.previousNotes;
         const first = earlier.length === 0;
         const memory = indexBlock("project", projectMemory(found.project));
-        const lastMemory = earlier.map(memoryOfNote).findLast((each) => each !== undefined);
+        const lastMemory = earlier
+            .map((each) => memoryOfNote(each))
+            .findLast((each) => each !== undefined);
         const memoryChanged = memory !== lastMemory;
+        // The person's own index, which PiP keeps: a note too, so a change PiP makes leaves every project's prompt as it was.
+        const personal = indexBlock("personal", ownerMemory());
+        const lastPersonal = earlier
+            .map((each) => memoryOfNote(each, "personal"))
+            .findLast((each) => each !== undefined);
+        const personalChanged = personal !== lastPersonal;
         const threads =
             found.role === "coordinator"
                 ? await openThreads(
@@ -1867,9 +1875,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             ...(memoryChanged && !first && lastMemory !== undefined
                 ? [`- ${INDEX_FILE} changed: its new index is below.`]
                 : []),
+            ...(personalChanged && !first && lastPersonal !== undefined
+                ? ["- The person's own memory index changed: it is below."]
+                : []),
         ];
 
-        if (!first && changes.length === 0 && !memoryChanged) {
+        if (!first && changes.length === 0 && !memoryChanged && !personalChanged) {
             return undefined;
         }
 
@@ -1888,6 +1899,13 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                       "</open-threads>",
                   ]),
             ...(memoryChanged ? ["", `The project's memory index (${INDEX_FILE}):`, memory] : []),
+            ...(personalChanged
+                ? [
+                      "",
+                      "The person's own memory, kept by PiP (its index only; you do not change it):",
+                      personal,
+                  ]
+                : []),
         ].join("\n");
     }
 
@@ -2627,13 +2645,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                     // Only what stays the same all session long: the open threads and the project's memory index come
                     // as turn notes (projectNote), so a change does not rewrite the prompt cache of the whole conversation.
-                    const memory = [
-                        "",
-                        memoryRules("project", found.role === "thread"),
-                        "",
-                        "The person's own memory, kept by PiP (its index only; you do not change it):",
-                        indexBlock("personal", ownerMemory()),
-                    ];
+                    // The person's own memory index comes as a note too.
+                    const memory = ["", memoryRules("project", found.role === "thread")];
 
                     return [
                         found.role === "thread"
