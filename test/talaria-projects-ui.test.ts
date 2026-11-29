@@ -383,6 +383,122 @@ test(
 );
 
 test(
+    "The Threads panel lists threads by state, as Claude's does: a mark, a title, a line, and when",
+    real,
+    async () => {
+        const coordinator = app
+            .sessions()
+            .filter((each) => each.cwd === join(root, "pip", "projects", "phone-app"))
+            .sort((a, b) => Number(a.id) - Number(b.id))[0]!;
+        const rows = () =>
+            inPage<{ group: string; title: string; mark: string; line: string; when: string }[]>(
+                `return JSON.stringify([...document.querySelectorAll(".ext-panel .talaria-row")].map((each) => ({
+                    group: each.closest(".talaria-section").querySelector(".talaria-section-head").textContent.trim(),
+                    title: each.querySelector(".talaria-row-title").textContent.trim(),
+                    mark: each.querySelector(".talaria-mark").getAttribute("aria-label"),
+                    line: each.querySelector(".talaria-row-line")?.textContent.trim() ?? "",
+                    when: each.querySelector(".talaria-row-when").textContent.trim(),
+                })))`,
+            );
+
+        for (const [viewport, name] of [
+            [{ width: 1440, height: 900, scale: 1, mobile: false }, "panel-desktop"],
+            [PHONE, "panel-phone"],
+        ] as const) {
+            await page.setViewport(viewport);
+            await page.navigate(`${base}/s/${coordinator.id}`);
+
+            if (viewport === PHONE) {
+                await until(() => has(".linked-message"), "the coordinator's transcript");
+                await inPage(
+                    `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project"); return "null"`,
+                );
+            }
+
+            await until(() => has(".ext-panel .talaria-row"), "the threads in the panel");
+
+            // What waits on the person first, then the quiet ones; the note, else its newest words, under the title.
+            const listed = await rows();
+
+            assert.deepEqual(
+                listed.map(({ group, title, mark }) => [group, title, mark]),
+                [
+                    ["Waiting on you · 1", "Write the notes", "ready for review"],
+                    ["Idle · 1", "Count the files", "idle"],
+                ],
+            );
+            assert.equal(listed[0]!.line, "Look over the notes.");
+            assert.notEqual(listed[1]!.line, "", "the idle thread's newest words");
+            assert.match(listed[0]!.when, /^(now|\d+m)$/);
+            // The project's summary is not in the panel; its memory is a button at the top, not a row.
+            assert.equal(await has(".talaria-panel-summary, .ext-panel .talaria-toggle"), false);
+            assert.equal(await has('.talaria-panel-head [aria-label="Project memory"]'), true);
+            assert.equal(
+                await inPage<boolean>(
+                    `return JSON.stringify(document.querySelector(".ext-panel").scrollWidth <= document.querySelector(".ext-panel").clientWidth)`,
+                ),
+                true,
+                "nothing wider than the panel",
+            );
+
+            if (process.env.PI_TALARIA_SHOTS !== undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 600));
+                const shot = await page.screenshot({});
+
+                writeFileSync(
+                    join(process.env.PI_TALARIA_SHOTS, `${name}.jpg`),
+                    shot.data,
+                    "base64",
+                );
+            }
+        }
+
+        try {
+            // Search keeps the matches; a folded group opens again.
+            await inPage(`
+                const input = document.querySelector(".talaria-search input");
+                input.value = "count";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                return "null";
+            `);
+            await until(
+                async () => (await rows()).map((each) => each.title).join() === "Count the files",
+                "the search's match",
+            );
+            await inPage(`
+                const input = document.querySelector(".talaria-search input");
+                input.value = "";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                document.querySelector(".talaria-section-idle .talaria-section-head").click();
+                return "null";
+            `);
+            await until(
+                async () => (await rows()).map((each) => each.title).join() === "Write the notes",
+                "the Idle group folded",
+            );
+            await inPage(
+                `document.querySelector(".talaria-section-idle .talaria-section-head").click(); return "null"`,
+            );
+            await until(async () => (await rows()).length === 2, "the Idle group open again");
+
+            // The memory button opens the project's memory in a sheet.
+            await inPage(
+                `document.querySelector('.talaria-panel-head [aria-label="Project memory"]').click(); return "null"`,
+            );
+            await until(
+                async () =>
+                    await inPage<boolean>(
+                        `return JSON.stringify(document.querySelector(".talaria-memory-sheet")?.textContent.includes("No memory files yet.") === true)`,
+                    ),
+                "the project's memory in its sheet",
+            );
+        } finally {
+            await page.navigate(`${base}/`);
+        }
+    },
+);
+
+test(
     "Beside a coordinator, the dock's Threads tab opens a thread there: its conversation, a box to steer it, and Done",
     real,
     async () => {
@@ -413,9 +529,9 @@ test(
                 ).slice(0, 3),
                 ["Threads", "Files", "Changes"],
             );
-            await until(() => has(".ext-panel .talaria-thread"), "the threads in the panel");
+            await until(() => has(".ext-panel .talaria-row"), "the threads in the panel");
             await inPage(
-                `[...document.querySelectorAll(".ext-panel .talaria-thread")].find((each) => each.textContent.includes("Write the notes")).click(); return "null"`,
+                `[...document.querySelectorAll(".ext-panel .talaria-row")].find((each) => each.textContent.includes("Write the notes")).click(); return "null"`,
             );
             // The thread opens in the panel, and the coordinator stays in the middle.
             await until(
