@@ -61,12 +61,18 @@ test("a dev instance runs a checkout on a copy of the data, in sandbox mode, and
     writeFileSync(join(data, "agent", "auth.json"), "{}");
     mkdirSync(join(data, "uploads"), { recursive: true });
     writeFileSync(join(data, "uploads", "kept.txt"), "kept");
+    // The real pip folder: each instance gets a copy of it.
+    const pip = join(root, "dev-real-pip");
+
+    mkdirSync(join(pip, "projects", "p"), { recursive: true });
+    writeFileSync(join(pip, "projects", "p", "project.json"), '{"name":"P"}');
 
     const exposed: number[] = [];
     const unexposed: number[] = [];
     const options = {
         data,
         agentDir: join(data, "agent"),
+        pip,
         ports: [20443],
         prepare: async () => {},
         expose: async (port: number) => {
@@ -96,6 +102,12 @@ test("a dev instance runs a checkout on a copy of the data, in sandbox mode, and
         assert.equal(existsSync(join(started.data, "releases")), false);
         assert.equal(existsSync(join(started.data, "worktrees")), false);
         assert.equal(existsSync(join(started.data, "agent")), false);
+        // Its own pip folder, a copy of the real one, which it is told to use.
+        assert.equal(started.pip, join(started.data, "pip"));
+        assert.equal(
+            readFileSync(join(started.data, "pip", "projects", "p", "project.json"), "utf8"),
+            '{"name":"P"}',
+        );
         assert.match(dev.logs(started.id), /start .* from /);
         // In sandbox mode, with its label.
         assert.match(

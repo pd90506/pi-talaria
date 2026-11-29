@@ -279,9 +279,10 @@ These PRs remove upstream features that a single-user install does not need. The
 | #28 | `480fb877` | Sandbox mode: `--sandbox` on a copy of the data reaches nothing outside (`PI_TALARIA_SANDBOX`)                                                                      | `src/server/sandbox.ts` (new), `app.ts`, `background.ts`, `processes.ts`, `main.ts`                                                        |
 | #29 | `4fec7599` | Dev instances: the `dev_instance` tool and `/api/dev`                                                                                                               | `src/server/dev-instances.ts`, `extensions/dev-instances.ts` (new), `host.ts`, `releases.ts`, `reload.ts`                                  |
 | #30 | `3b81e046` | Data versions: `DATA_VERSION` and `READABLE_FROM`, `preflight`; the expand and contract rule in AGENTS.md                                                           | `src/server/data-version.ts` (new), `releases.ts`, `release-manager.ts`, `main.ts`                                                         |
+| #55 | (PR #55)   | Dev instances work on a copy of the pip folder (`PI_TALARIA_PIP_DIR`, `PI_TALARIA_PIP_FROM`): Project settings' Save there no longer writes the real `project.json` | `src/server/talaria-pip.ts` (new), `dev-instances.ts`, `main.ts`, `extensions/talaria-projects.ts`                                         |
 
 - **Why:** upstream's self-update (removed in #13) ran on the live checkout. Slots let the owner try a change on a copy, switch on trial, and go back.
-- **Kind:** Core, C2 (the rules for how data lasts) and C1 (owner-only routes). The `dev_instance` tool is an extension (C6).
+- **Kind:** Core, C2 (the rules for how data lasts) and C1 (owner-only routes). The `dev_instance` tool is an extension (C6). The pip copy (#55) is core in `dev-instances.ts` (C4: a sandbox must not write outside its copy), with the path mapping in `talaria-pip.ts`, used by Projects.
 - **Sync:** mostly new files, so few conflicts. Watch `bin/pi-pocket.js`, `src/launcher/main.ts`, `src/server/main.ts`, and the `PI_POCKET_*` options there.
 - **Upstream:** maybe. Slots, `preflight`, and data versions are general; the names (`PI_TALARIA_*`, "pi-talaria" in words) must change first.
 
