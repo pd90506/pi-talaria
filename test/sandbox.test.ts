@@ -5,10 +5,12 @@ import {
     context,
     home,
     lastText,
+    modelTexts,
     newSession,
     openApp,
     owner,
     root,
+    say,
     scriptedModel,
     until,
     work,
@@ -105,7 +107,7 @@ test("a sandbox on a copy stops the run and the queued message it caught, and re
         assert.equal(hello.server.sandbox, "try login");
         assert.equal(hello.server.supervised, false);
         // Nothing left to stop the second time.
-        assert.equal(await quietCopy(dev.harness, context), 0);
+        assert.equal((await quietCopy(dev.harness, context)).stopped, 0);
     } finally {
         await dev.close();
     }
@@ -121,6 +123,86 @@ test("a sandbox on a copy stops the run and the queued message it caught, and re
         assert.equal((await app.hello(owner(app))).server.sandbox, undefined);
     } finally {
         await app.close();
+    }
+});
+
+test("a sandbox's stop of a linked session's caught run wakes no lead, and its watches stop", async () => {
+    const real = join(root, "sandbox-linked-real");
+    const copy = join(root, "sandbox-linked-copy");
+    const calls: string[] = [];
+    const model = scriptedModel(async (request, options) => {
+        const { text } = lastText(request as never);
+
+        calls.push(text);
+
+        // Until the app closing stops the request.
+        if (text.includes("slow")) {
+            await new Promise<void>((_resolve, reject) => {
+                options?.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+                    once: true,
+                });
+            });
+        }
+
+        return fauxAssistantMessage([fauxText("done")]);
+    });
+    const app = await openApp(model, real);
+    const lead = await newSession(app);
+
+    await say(app, lead, "hello");
+    calls.length = 0;
+    const { session } = await app.linkedSessions.start(lead, { message: "slow thread" }, "sb-l");
+
+    await until(() => calls.length === 1, "the linked run to ask the model");
+    // The lead's stall watch, a background task that sends the lead a message by itself.
+    await until(
+        async () =>
+            (await app.harness.inspect(context)).tasks.some(
+                ({ record }) => record.kind === "pocket.linked-stall-watch",
+            ),
+        "the stall watch",
+    );
+    await app.close();
+    cpSync(real, copy, { recursive: true });
+
+    const dev = await PocketApp.open({
+        dataDir: copy,
+        defaultCwd: work,
+        supervised: false,
+        log: () => {},
+        configureModels: (models) => models.registerNativeProvider(model.provider),
+        home,
+        sandbox: "",
+    });
+    const ends: number[] = [];
+    const off = dev.events.on("run.ended", (run) => {
+        ends.push(run.conversationId);
+    });
+
+    try {
+        await until(() => !dev.isBusy(session), "the caught run to stop");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        assert.equal(calls.length, 1, "the sandbox asked the model nothing");
+        assert.equal(ends.length, 0, "the stop is no run end");
+        assert.equal(dev.isBusy(lead), false, "the lead was not woken");
+        assert.equal(
+            (await modelTexts(dev, lead)).some((text) => text.includes("was stopped")),
+            false,
+            "the lead got no report",
+        );
+        assert.deepEqual(
+            (await dev.harness.inspect(context)).tasks.map(({ record }) => record.kind),
+            [],
+            "no task is left to send a message",
+        );
+
+        // A message someone sends runs, and its end is an event again.
+        await dev.commands.submit(session, owner(dev), { text: "by hand", requestId: "sb-h" });
+        await until(() => ends.includes(Number(session)), "the run by hand to end");
+        assert.ok(calls.includes("by hand"));
+    } finally {
+        off();
+        await dev.close();
     }
 });
 

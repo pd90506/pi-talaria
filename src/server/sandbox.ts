@@ -6,13 +6,16 @@
  *   scheduled messages wait, watches wait, webhooks answer 503, and no chat service is reached.
  * - Push notifications are off: the copied subscriptions are the owner's real phones.
  * - Work the copy caught under way (a run, a compaction, a queued message) is stopped before anything runs, so a turn of
- *   the real server does not go on twice. Background commands it lists belong to the real server's processes: the
- *   sandbox only counts a process as a task's when it carries the sandbox's own marker (`processes.ts`), so it never
- *   signals them.
+ *   the real server does not go on twice. So is the durable work that would send a session a message by itself: a
+ *   subagent's or PiP's report, a linked-session stall watch, a background command's watch, a resend. The runs it stops
+ *   are not reported as ended (`run.ended`), so no lead is told that its linked session stopped and sends the work
+ *   again: in a sandbox, a session runs only when someone sends it a message.
+ * - Background commands it lists belong to the real server's processes: the sandbox only counts a process as a task's
+ *   when it carries the sandbox's own marker (`processes.ts`), so it never signals them.
  * - Releases are not managed from it, and the app shows a DEV banner.
  */
 import type { Context } from "@earendil-works/chord/context";
-import type { Harness } from "@earendil-works/pi-durable";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 
 /** Built-in modules that reach outside the app by themselves: always off in a sandbox. */
 export const SANDBOX_OFF: ReadonlySet<string> = new Set([
@@ -46,16 +49,30 @@ export function sandboxChoice(
 }
 
 /**
- * Stop the work the copied data caught under way, before the harness runs anything: each ordinary task a conversation
- * owns (a run, a compaction) gets its abort mark, which its abort handler honours once tasks run, and queued messages
- * are withdrawn. Background tasks (a command's watch, a schedule's wait) are left: the modules above that would act
- * on them are off, and a command's watch finds none of its processes. Returns how many it stopped.
+ * Background tasks a sandbox keeps: their modules are off above, so they only wait, and stopping them would remove the
+ * schedule or watch from the copy, where the owner may want to look at it.
+ */
+const KEPT: ReadonlySet<string> = new Set([
+    "pocket.schedule",
+    "pocket.pr-watch",
+    "pocket.repo-watch",
+]);
+
+/** What `quietCopy` stopped: how many tasks and queued messages, and the conversations whose work it stopped. */
+export type Quieted = { stopped: number; conversations: Set<ConversationId> };
+
+/**
+ * Stop the work the copied data caught under way, before the harness runs anything: each task a conversation owns (a
+ * run, a compaction, and background work such as a report or a watch that would send a message by itself) gets its
+ * abort mark, which its abort handler honours once tasks run, and queued messages are withdrawn. Only the schedules and
+ * watches in `KEPT` are left, and tasks no definition here can take.
  */
 export async function quietCopy(
     harness: Pick<Harness, "inspect" | "abortTask" | "abortSubmission">,
     context: Context,
-): Promise<number> {
+): Promise<Quieted> {
     const inspection = await harness.inspect(context);
+    const conversations = new Set<ConversationId>();
     let stopped = 0;
 
     for (const submission of inspection.submissions) {
@@ -68,8 +85,13 @@ export async function quietCopy(
         }
     }
 
-    for (const { record } of inspection.tasks) {
-        if (record.owner !== undefined || record.background || record.abortRequested) {
+    for (const { record, state } of inspection.tasks) {
+        if (
+            record.owner !== undefined ||
+            record.abortRequested ||
+            state.kind === "blocked" ||
+            KEPT.has(record.kind)
+        ) {
             continue;
         }
 
@@ -77,8 +99,12 @@ export async function quietCopy(
 
         if (result === "marked") {
             stopped++;
+
+            if (!record.background) {
+                conversations.add(record.conversationId);
+            }
         }
     }
 
-    return stopped;
+    return { stopped, conversations };
 }
