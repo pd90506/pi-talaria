@@ -27,8 +27,10 @@ Only a message that Pi Pocket can place at once gets notes. That is a message to
 
 `annotate(turn)` gets the session, the person, the message's text, when it came (`at`), and the newest time of a message, an answer, or a tool result among the session's last 32 entries (`previousActivityAt`). These entries can come from before a reset. It returns the note's text, or `undefined` for no note. It can be `async`.
 
-- Keep it fast. The message waits for the annotators, for 2 seconds at most together. An annotator that is late, throws, or returns more than 4,000 characters adds nothing, and the session shows a warning. The message goes on.
+- Keep it fast. The message waits for the annotators, for 2 seconds at most together. An annotator that is late, throws, or returns more than 32,000 characters adds nothing, and the session shows a warning. The message goes on.
 - `turn.signal` aborts when the 2 seconds end.
+- `turn.previousNotes` (since 0.31.0) are this annotator's notes that the model still reads, oldest first: from the newest compaction or reset on, with those in the messages a compaction kept. It is empty on a session's first message and after a reset, and holds only the kept ones after a compaction. Compare with them to note only what changed: a note that says nothing new can be left out, and a queued message that got no note leaves the change to the next message that gets one. Projects does this: its first note gives the open threads and the memory index, and later notes come only when they change, so the system prompt stays the same and the prompt cache holds.
+- `turn.snapshot(Doc, turn.context)` (since 0.31.0) reads a document, as a command's `ctx.snapshot` does.
 - Several modules can add annotators. Their notes come in the order the modules added them.
 - The note's text is model input. Write it for the model, and do not put a value there that people must not see: everyone in the session can read the note.
 
