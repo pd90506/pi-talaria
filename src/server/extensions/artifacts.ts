@@ -29,6 +29,7 @@ import {
 } from "../docs.ts";
 import { keepAssets, nextVersion } from "../artifacts.ts";
 import { APP_ROOT } from "../config.ts";
+import { stablePath } from "../releases.ts";
 import { openNoFollow } from "../no-follow.ts";
 import type { PocketHost } from "../host.ts";
 import { localFolder } from "../design/files.ts";
@@ -213,11 +214,14 @@ const INLINE_GUIDE = `- inline: true shows the page as a card in your reply, for
 
 export const BRIDGE_GUIDE = join(APP_ROOT, "src", "server", "guides", "artifact-bridge.md");
 
+/** The guide's path as prompts name it: one that stays the same from one release to the next. */
+const bridgeGuide = () => stablePath(APP_ROOT, BRIDGE_GUIDE);
+
 const guide = (inline: boolean) =>
     `Use the artifact tool for results to see rendered, not read: demos, games, charts, diagrams, reports; not for plain answers or project files.
 - HTML runs in a sandboxed frame on the user's device (often a phone), with no access to this app, its cookies, or the parent page. Make it self-contained, responsive (a viewport meta tag), and touch-friendly, with loading and error states (window.onerror).
 - Load libraries from a CDN by full URL (https://esm.sh, https://cdn.jsdelivr.net); bare specifiers need an import map.
-- For a page that puts a message in the person's message box or keeps its state across reloads and devices, read ${BRIDGE_GUIDE} first.
+- For a page that puts a message in the person's message box or keeps its state across reloads and devices, read ${bridgeGuide()} first.
 - Send edits for small fixes. Give path to publish a local file without repeating it; everyone in the conversation can open the copy.
 ${inline ? INLINE_GUIDE : ""}`.trimEnd();
 
