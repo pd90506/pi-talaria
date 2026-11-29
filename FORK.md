@@ -208,7 +208,7 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** none.
 - **Upstream:** no.
 
-### Notes for Pi hidden in the transcript (PR #TBD)
+### Notes for Pi hidden in the transcript (PR #54)
 
 - **What:** the transcript hides turn notes (`pocket.turn-note` entries, from any extension) by default. Appearance → **Show notes for Pi** (`showTurnNotes`, per browser, off) shows them as before. Only the browser's drawing changes: the stored entry, the projection, and what the model reads stay the same, so the prompt cache is not touched.
 - **Why:** the owner saw the `talaria-project` notes (#53) as grey text in the coordinator and does not want them: they are for the agent.
