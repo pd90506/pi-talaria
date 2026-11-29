@@ -8,6 +8,7 @@ import {
     peekLines,
     projectEntry,
     projectStats,
+    RECENT_RESPONSES,
 } from "../src/server/projection.ts";
 
 const entry = (kind: string, message: unknown, id = 1) =>
@@ -61,6 +62,24 @@ test("stats add the cost of models and tools", () => {
     const stats = projectStats(usage as never, entries);
 
     assert.equal(stats.cost, 0.75);
+});
+
+test("the cache rate reads the newest responses, and the whole conversation apart", () => {
+    const usage = { models: { "a/b": { input: 0, output: 0, cacheRead: 100, cacheWrite: 900 } } };
+    const response = (cacheRead: number, cacheWrite: number) =>
+        entry("pi.assistant", {
+            role: "assistant",
+            content: [],
+            usage: { input: 0, output: 1, cacheRead, cacheWrite },
+            stopReason: "stop",
+        });
+    const old = Array.from({ length: 30 }, () => response(0, 100));
+    const recent = Array.from({ length: RECENT_RESPONSES }, () => response(90, 10));
+    const stats = projectStats(usage as never, [...old, ...recent]);
+
+    assert.equal(stats.cacheRate, 0.9);
+    assert.equal(stats.cacheRateTotal, 0.1);
+    assert.equal(projectStats(usage as never, []).cacheRate, 0.1);
 });
 
 test("a live update that does not fit what the browser has is refused, not shown wrong", async () => {

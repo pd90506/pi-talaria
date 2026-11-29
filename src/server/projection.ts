@@ -833,8 +833,13 @@ function sameBlock(a: ClientBlock, b: ClientBlock): boolean {
 
 export type ClientStats = {
     cost: number;
-    /** Share of prompt tokens served from the provider's cache, 0..1; undefined before the first response. */
+    /**
+     * Share of prompt tokens served from the provider's cache, 0..1, over the newest responses (`RECENT_RESPONSES`):
+     * what the cache does now. Undefined before the first response.
+     */
     cacheRate?: number;
+    /** The same share over the whole conversation, which a fix to the prompt cache takes long to move. */
+    cacheRateTotal?: number;
     /** Tokens of the newest response's prompt plus answer: roughly what the context holds. */
     contextTokens?: number;
     /** Output tokens per second of the newest response's stream, after its first token. */
@@ -869,6 +874,9 @@ export function usageCost(usage: UsageState | undefined): number {
     return cost;
 }
 
+/** How many of the newest responses `ClientStats.cacheRate` reads. */
+export const RECENT_RESPONSES = 20;
+
 export function projectStats(
     usage: UsageState | undefined,
     entries: readonly EntryRecord[],
@@ -889,6 +897,9 @@ export function projectStats(
     let tokensPerSec: number | undefined;
     let ttftMs: number | undefined;
     let contextEstimated = false;
+    let recentRead = 0;
+    let recentPrompt = 0;
+    let recentCount = 0;
     // The newest compaction or fresh start: a response before it measured a context that is gone. By id, not place: a
     // conversation's view puts its head marker first, before the messages it keeps.
     let boundary: EntryRecord | undefined;
@@ -899,6 +910,25 @@ export function projectStats(
             entry.id > (boundary?.id ?? Number.NEGATIVE_INFINITY)
         ) {
             boundary = entry;
+        }
+    }
+
+    // The newest responses' own usage, compactions or not: a summary's first response rewrites the cache, and counts.
+    for (let index = entries.length - 1; index >= 0 && recentCount < RECENT_RESPONSES; index--) {
+        const entry = entries[index]!;
+        const used = (entry.model?.[0] as { usage?: UsageNumbers } | undefined)?.usage;
+
+        if (entry.kind !== "pi.assistant" || used === undefined) {
+            continue;
+        }
+
+        const read = used.cacheRead ?? 0;
+        const all = (used.input ?? 0) + read + (used.cacheWrite ?? 0);
+
+        if (all > 0) {
+            recentRead += read;
+            recentPrompt += all;
+            recentCount++;
         }
     }
 
@@ -972,7 +1002,12 @@ export function projectStats(
 
     return {
         cost,
-        ...(prompt > 0 ? { cacheRate: cacheRead / prompt } : {}),
+        ...(recentPrompt > 0
+            ? { cacheRate: recentRead / recentPrompt }
+            : prompt > 0
+              ? { cacheRate: cacheRead / prompt }
+              : {}),
+        ...(prompt > 0 ? { cacheRateTotal: cacheRead / prompt } : {}),
         ...(contextTokens === undefined ? {} : { contextTokens }),
         ...(tokensPerSec === undefined ? {} : { tokensPerSec }),
         ...(ttftMs === undefined ? {} : { ttftMs }),
