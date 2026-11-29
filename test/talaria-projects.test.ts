@@ -310,7 +310,22 @@ test("the coordinator's prompt says it coordinates the project, and its thread s
     assert.match(brief, /<cited author=\\"user\\"[^>]*>\\nSTART_THREAD please/);
     // The thread's own rules are in its prompt.
     assert.match(requests.join("\n"), /You are a thread of the project \\"My App\\"/);
-    assert.match(requests.join("\n"), /you may start helpers with the team tool/);
+    assert.match(requests.join("\n"), /start a helper with the team tool/);
+    // A thread is offered subagents from its first request, without a tool search.
+    const threadRequests = requests.filter((each) =>
+        each.includes("You are a thread of the project"),
+    );
+
+    assert.ok(threadRequests.length > 0, "the thread's requests");
+    assert.ok(
+        threadRequests.some((each) => each.includes('"name":"subagent"')),
+        "the thread is offered the subagent tool",
+    );
+    assert.doesNotMatch(
+        requests.filter((each) => each.includes("You are the coordinator")).join("\n"),
+        /"name":"subagent"/,
+        "the coordinator is not",
+    );
 
     // The thread's final answer comes back to the coordinator by itself.
     await until(
