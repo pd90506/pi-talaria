@@ -2,12 +2,12 @@
 // real project folders; Project settings' Save and memory writes there still land in the copy, never in the real files.
 import { cleanUp, openApp, root, scriptedModel, work } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createHandler } from "../src/server/http.ts";
-import { inPipCopy } from "../src/server/talaria-pip.ts";
+import { inPipCopy, ownPipCopy } from "../src/server/talaria-pip.ts";
 
 const real = join(root, "pip-real");
 const copy = join(root, "dev", "data", "pip");
@@ -62,6 +62,29 @@ test("a path in the real pip folder is the copy's in a dev instance; others stay
         assert.equal(inPipCopy(work), work);
         delete process.env.PI_TALARIA_PIP_FROM;
         assert.equal(inPipCopy(join(real, "projects", "a")), join(real, "projects", "a"));
+    } finally {
+        delete process.env.PI_TALARIA_PIP_DIR;
+        delete process.env.PI_TALARIA_PIP_FROM;
+    }
+});
+
+test("a sandbox started without a pip copy makes its own, once, and keeps one it has", () => {
+    const pip = join(root, "own-pip");
+    const data = join(root, "own-data");
+
+    mkdirSync(join(pip, "projects", "x"), { recursive: true });
+    writeFileSync(join(pip, "projects", "x", "project.json"), "{}");
+    process.env.PI_TALARIA_PIP_DIR = pip;
+    delete process.env.PI_TALARIA_PIP_FROM;
+
+    try {
+        assert.equal(ownPipCopy(data), join(data, "pip"));
+        assert.equal(process.env.PI_TALARIA_PIP_DIR, join(data, "pip"));
+        assert.equal(process.env.PI_TALARIA_PIP_FROM, pip);
+        assert.ok(existsSync(join(data, "pip", "projects", "x", "project.json")));
+        // Already its own: nothing changes.
+        assert.equal(ownPipCopy(data), join(data, "pip"));
+        assert.equal(process.env.PI_TALARIA_PIP_FROM, pip);
     } finally {
         delete process.env.PI_TALARIA_PIP_DIR;
         delete process.env.PI_TALARIA_PIP_FROM;

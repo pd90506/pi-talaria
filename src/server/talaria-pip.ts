@@ -4,6 +4,7 @@
  * (`dev-instances.ts`): `PI_TALARIA_PIP_DIR` names the copy and `PI_TALARIA_PIP_FROM` the real folder, so the paths
  * the copied data holds (project folders, sessions' working folders) lead to the copy, never to the real files.
  */
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
@@ -28,6 +29,36 @@ export function pipCopiedFrom(): string | undefined {
     const given = process.env.PI_TALARIA_PIP_FROM?.trim();
 
     return given ? resolve(expandHome(given)) : undefined;
+}
+
+/**
+ * In a sandbox on `data` (`main.ts --sandbox`): make sure its pip folder is its own, `<data>/pip`, even when the server
+ * that started it is a release from before dev instances copied it. When `PI_TALARIA_PIP_DIR` is not inside `data`, the
+ * pip folder it names is copied there (once: a copy that is there already stays), and the two variables are set to the
+ * copy and to the real folder. Returns the pip folder the sandbox uses.
+ */
+export function ownPipCopy(data: string): string {
+    const root = pipRoot();
+    const rel = relative(resolve(data), root);
+
+    if (rel !== "" && !rel.startsWith("..") && !isAbsolute(rel)) {
+        return root;
+    }
+
+    const copy = join(resolve(data), "pip");
+
+    if (!existsSync(copy)) {
+        if (existsSync(root)) {
+            cpSync(root, copy, { recursive: true, verbatimSymlinks: true });
+        } else {
+            mkdirSync(copy, { recursive: true, mode: 0o700 });
+        }
+    }
+
+    process.env.PI_TALARIA_PIP_FROM = root;
+    process.env.PI_TALARIA_PIP_DIR = copy;
+
+    return copy;
 }
 
 /**

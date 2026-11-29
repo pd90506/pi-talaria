@@ -29,6 +29,7 @@ import {
 import { DATA_VERSION, READABLE_FROM } from "./data-version.ts";
 import { noteDataVersion, unreadableReason } from "./releases.ts";
 import { sandboxLabel } from "./sandbox.ts";
+import { ownPipCopy } from "./talaria-pip.ts";
 import { restoreMissingNpmPackage } from "./update-state.ts";
 
 // A resident process can reach recovery even when a stopped package switch left no live folder.
@@ -132,6 +133,11 @@ process.env.PI_POCKET_DIR = options.data;
 // --data named a folder that already existed.
 mkdirSync(options.data, { recursive: true, mode: 0o700 });
 chmodSync(options.data, 0o700);
+
+// A sandbox's projects and memory are its own copy's, whatever started it (`talaria-pip.ts`).
+if (options.sandbox !== undefined) {
+    ownPipCopy(options.data);
+}
 
 // Data a newer release changed past what this code reads (`data-version.ts`): opening it could misread or damage it.
 // On trial, the launcher then goes back; otherwise a person must start a newer release or restore a database copy.
