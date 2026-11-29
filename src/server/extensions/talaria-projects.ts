@@ -1654,9 +1654,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             "start (folder, title, and a self-contained task as message), list (threads by address, with state), " +
             "send (a message to an address; mode steer, interrupt or queue), read (a thread's messages, newest first, paged), " +
             "resolve / reopen (a finished thread), pip (what the person and PiP said before their newest handoff here, newest first, paged). For a thread: coordinator (a message to the coordinator), " +
-            "status (waiting, review or idle, with a note: your state once this run ends), " +
-            "checklist (text: your progress, a header and one step per line marked ✓, ✱ or ○; each call replaces it). " +
-            "title (title: a new title, for yourself, or for the thread at to when the coordinator calls it). " +
+            "status (waiting, review or idle, with a note: your state once this run ends), checklist (text: your progress). " +
+            "title: rename a thread (yours, or the coordinator's at to). " +
             "start, send and coordinator take cite (the person's newest messages, copied whole) or quotes (their exact words): passed on as theirs.",
         parameters: obj({
             action: union(actions.map((each) => literal(each))),
@@ -1667,14 +1666,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             ),
             title: opt(
                 str({
-                    description:
-                        "start, title: the thread's title: the goal, verb first, 3 to 6 words, in the person's words",
+                    description: "start, title: the thread's title",
                 }),
             ),
             text: opt(
                 str({
-                    description:
-                        "checklist: a short header, a blank line, then one step per line starting with ✓ (done), ✱ (in progress), or ○ (not started)",
+                    description: "checklist: a header, then one step per line marked ✓, ✱ or ○",
                 }),
             ),
             message: opt(str({ description: "start: the task; send, coordinator: the message" })),

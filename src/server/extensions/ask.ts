@@ -21,9 +21,7 @@ const DESCRIPTION =
 const GUIDE = `Use the ask tool when a decision changes the work and only the person can make it: the scope, a behavior choice, or a trade-off. Put all your questions in one call, and the option you recommend first, with "(Recommended)" at the end of its label. Not for a yes or no that a plain sentence covers, or for permission to run tools (the guard asks for that). Never ask the same thing twice.`;
 
 const DECISION_DESCRIPTION =
-    "Put one decision in front of the person on a card, with 2 to 4 options and the one you recommend. " +
-    "It does not wait: it returns at once, and their choice comes later as a new message. " +
-    "close takes the card down once they answered in words (chose: the option's index) or the question no longer stands.";
+    "Put one decision to the person on a card that does not wait: their choice comes later as a message. close takes a card down.";
 
 const DECISION_GUIDE = `Use the decision tool, not ask, when a choice changes the person's goal or is a step that cannot be undone, and they may be away for hours: one question, 2 to 4 options, each with what happens if chosen, and the one you recommend with why. Ask once, and do not repeat the question in your reply. Keep working on the option you recommend while you wait, unless that step cannot be undone; then end your turn. Their pick comes as a message from the card. When they answer in words instead, close the card (decision close, with chose) and go on. Use ask only when you cannot go on at all without the answer.`;
 
@@ -267,12 +265,10 @@ export default function createAsk(host: PocketHost) {
             {
                 action: opt(
                     union([literal("ask"), literal("close")], {
-                        description: "ask (default): post a card; close: take one down",
+                        description: "ask (default) or close",
                     }),
                 ),
-                question: opt(
-                    str({ maxLength: 300, description: "ask: the question, verb first" }),
-                ),
+                question: opt(str({ maxLength: 300, description: "ask" })),
                 options: opt(
                     arr(
                         obj(
@@ -285,7 +281,7 @@ export default function createAsk(host: PocketHost) {
                                 consequence: str({
                                     minLength: 1,
                                     maxLength: 160,
-                                    description: "One line: what happens if it is chosen",
+                                    description: "What happens if chosen",
                                 }),
                             },
                             { open: true },
@@ -297,17 +293,16 @@ export default function createAsk(host: PocketHost) {
                     int({
                         minimum: 0,
                         maximum: 3,
-                        description: "ask: the index of the option you recommend",
+                        description: "ask: the option you recommend",
                     }),
                 ),
-                reason: opt(str({ maxLength: 200, description: "ask: why you recommend it" })),
-                id: opt(str({ description: "close: the card's id, from ask" })),
+                reason: opt(str({ maxLength: 200, description: "ask: why" })),
+                id: opt(str({ description: "close: the card's id" })),
                 chose: opt(
                     int({
                         minimum: 0,
                         maximum: 3,
-                        description:
-                            "close: the option the person's words picked; left out: withdraw the card",
+                        description: "close: the option their words picked; none: withdraw",
                     }),
                 ),
             },
