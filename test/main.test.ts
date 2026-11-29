@@ -16,13 +16,13 @@ import {
 } from "node:fs";
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempBase } from "./temp-base.ts";
 
-// The real path: a socket's folder may not be reached through a symlink, and macOS's tmpdir is under one (/var).
-const root = mkdtempSync(join(realpathSync(tmpdir()), "pp-main-"));
+// A real path (`tempBase`): a socket's folder may not be reached through a symlink, and macOS's tmpdir is under one.
+const root = mkdtempSync(join(tempBase(), "pp-main-"));
 
 after(() => rmSync(root, { recursive: true, force: true }));
 const MAIN = fileURLToPath(new URL("../src/server/main.ts", import.meta.url));

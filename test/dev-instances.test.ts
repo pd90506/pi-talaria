@@ -158,7 +158,8 @@ test("a dev instance that cannot start says why, and stop ends one that runs", a
         join(checkout, "src", "server", "main.ts"),
         'console.error("cannot start here"); process.exit(3);\n',
     );
-    mkdirSync(data, { recursive: true });
+    // Writable by no one else, whatever the umask: the instance's socket folder is under it (`socket-path.ts`).
+    mkdirSync(data, { recursive: true, mode: 0o700 });
 
     const dev = new DevInstances({
         data,
