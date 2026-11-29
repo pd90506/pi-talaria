@@ -282,6 +282,15 @@ test("each thread started with a worktree works on a clean branch of its own; re
     assert.equal(gitIn(repo, "branch", "--list", second.branch), "");
     assert.equal(app.sessionMeta(two.session)?.worktree, undefined);
     assert.equal(app.cwdOf(two.session), join(repo, "app"));
+
+    // Work for it again: it gets a new worktree and branch first, never the folder other threads share.
+    await app.linkedSessions.send(lead, { to: two.address, message: "a follow-up" }, "again-two");
+    const again = app.sessionMeta(two.session)!.worktree!;
+
+    assert.ok(again, "a new worktree");
+    assert.notEqual(again.path, second.path);
+    assert.equal(app.cwdOf(two.session), join(again.path, "app"));
+    assert.equal(app.sessionMeta(two.session)?.rebranch, undefined);
 });
 
 test("a thread asked for a worktree in a folder outside git works in the folder", async () => {
