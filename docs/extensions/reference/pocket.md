@@ -1087,6 +1087,7 @@ Since 0.20.0 · Experimental
 
 - `label`: its words. Past 32 characters, they are cut with "…".
 - `title`: its tooltip. By default, its label.
+- `open`: opens a session from its card (Open, or the card's head) or from the top bar's list, in a place of the module's own, such as a panel. Return true when it did. The first module whose `open` returns true wins; without one, the card opens the session itself.
 - `run`: what a tap on it does, such as turn on a filter. A chip with `run` is a button. Without `run`, the chip only shows, and a tap on it opens the session.
 
 ### `SessionChipsSpec`
@@ -1111,6 +1112,7 @@ A `chips` that throws stops its module in that browser, as a failed module stops
 interface SessionStatusSpec {
     id: string;
     status: (session: SessionInfo) => SessionStatusInfo | null;
+    open?: (session: SessionInfo) => boolean;
 }
 
 interface SessionStatusInfo {

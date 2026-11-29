@@ -41,6 +41,7 @@ pocket.toolCall({
 - `address` is the session's address in this conversation, as linked sessions name it. Until the call has a result, a start may know no address: the card then says "Starting…".
 - `result` is `{ text, details, isError }`, or undefined while the call runs.
 - Only a session that the person can open shows its name. The status comes from `pocket.sessionStatus` ([Browser modules](browser-modules.md)), else from what the app knows: working, idle, waiting on you, failed, or archived.
+- Open, or a tap on the card's head, opens the session. A module's `pocket.sessionStatus` with `open` can open it in a place of its own instead, as Projects opens a thread in its Threads panel.
 
 ## Groups of calls
 

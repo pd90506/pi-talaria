@@ -697,6 +697,14 @@ function check(kind, spec) {
             throw new Error(`${name} ${spec.id}: give it a ${reads} function`);
         }
 
+        if (
+            kind === "sessionStatus" &&
+            spec.open !== undefined &&
+            typeof spec.open !== "function"
+        ) {
+            throw new Error(`${name} ${spec.id}: open is a function`);
+        }
+
         return;
     }
 
@@ -2262,6 +2270,30 @@ export function sessionStatus(session) {
     cachedStatus.set(session, { revision, status });
 
     return status;
+}
+
+/**
+ * Open a session from a card of it (a linked session's card in a transcript, the list of those this one started): the
+ * first module whose `pocket.sessionStatus` has an `open` that takes it (returns true), such as a project's thread in
+ * its Threads panel; else the session itself, in this page.
+ */
+export function openSession(session) {
+    for (const { record, spec } of added("sessionStatus")) {
+        if (typeof spec.open !== "function" || !liveRecord(record)) {
+            continue;
+        }
+
+        try {
+            if (spec.open(sessionInfo(session)) === true) {
+                return;
+            }
+        } catch (error) {
+            console.error(`${record.title}: opening a session failed`, error);
+            noticeFrom(record, "error", `${record.title}: ${reason(error)}`);
+        }
+    }
+
+    navigate(session.id);
 }
 
 /** What the app itself knows of where a session stands. */

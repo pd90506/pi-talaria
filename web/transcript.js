@@ -17,7 +17,7 @@ import { routeSliding } from "./back.js";
 import { browserAvailable, setBrowserOpen } from "./browser.js";
 import { describeCall, describersRevision } from "./calls.js";
 import { DiffBlock } from "./diff.js";
-import { LinkedCall, SessionStatus } from "./linked-sessions.js";
+import { LinkedCall, openSession, SessionStatus } from "./linked-sessions.js";
 import { markdownRevision } from "./markdown-ext.js";
 import { personStorage } from "./person-storage.js";
 import { quoteParts } from "./quote-text.js";
@@ -644,7 +644,7 @@ function LinkedMessage({ entry, view, address, text, attachments, fresh }) {
                         class="linked-open"
                         data-part="linked-open"
                         aria-label=${`Open ${name}`}
-                        onClick=${() => navigate(session.id)}
+                        onClick=${() => openSession(session)}
                     >
                         Open
                         <${Icon} path="M5 12h14M13 6l6 6-6 6" size=${14} />

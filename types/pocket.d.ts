@@ -2808,6 +2808,13 @@ export interface SessionStatusSpec {
     id: string;
     /** A session's status, or null for the app's own. Keep it fast, and do not call `pocket` in it. */
     status: (session: SessionInfo) => SessionStatusInfo | null;
+    /**
+     * Opens a session from its card (a linked session's card in a transcript, or the list of them) in a place of the
+     * module's own, such as a panel: true when it did. Without it, or with false, the card opens the session itself.
+     * @since 0.31.0
+     * @experimental
+     */
+    open?: (session: SessionInfo) => boolean;
 }
 
 /**

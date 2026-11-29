@@ -1,8 +1,10 @@
 // Linked sessions where the conversation meets them: a card in the transcript where Pi started or messaged one
 // (`LinkedCall`), the status on a linked session's message (`SessionStatus`), and, in the top bar, one button that lists
 // the sessions this one started (`LinkedButton`, `LinkedSheet`). Only the server's list for this person may name one.
-import { sessionStatus } from "./extension-ui.js";
-import { closeSheet, navigate, openSheet, store } from "./store.js";
+import { openSession, sessionStatus } from "./extension-ui.js";
+
+export { openSession };
+import { closeSheet, openSheet, store } from "./store.js";
 import { html, Icon, Sheet } from "./ui.js";
 
 /** The sessions this one started that this person may see, newest first. */
@@ -40,8 +42,13 @@ export function LinkedCall({ said, time, children }) {
     const session = peerSession(said.address);
     const name = session ? (session.title ?? "New session") : undefined;
 
+    // The head opens the session as Open does: its button is the one for the keyboard and screen readers.
     return html`<div class="linked-call" data-part="linked-call">
-        <div class="linked-head" data-part="linked-head">
+        <div
+            class=${`linked-head ${session ? "tappable" : ""}`}
+            data-part="linked-head"
+            onClick=${session && (() => openSession(session))}
+        >
             <span class="linked-mark" data-part="linked-mark" aria-hidden="true">
                 <${Icon} name="fork" size=${16} />
             </span>
@@ -66,7 +73,10 @@ export function LinkedCall({ said, time, children }) {
                     class="linked-open"
                     data-part="linked-open"
                     aria-label=${`Open ${name}`}
-                    onClick=${() => navigate(session.id)}
+                    onClick=${(event) => {
+                        event.stopPropagation();
+                        openSession(session);
+                    }}
                 >
                     Open
                     <${Icon} path="M5 12h14M13 6l6 6-6 6" size=${14} />
@@ -119,7 +129,7 @@ export function LinkedSheet() {
         data-part="linked-row"
         onClick=${() => {
             closeSheet();
-            navigate(session.id);
+            openSession(session);
         }}
     >
         <span class="linked-row-name">${session.title ?? "New session"}</span>
