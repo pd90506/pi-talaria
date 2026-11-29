@@ -49,6 +49,7 @@ import {
 import {
     deleteMemory,
     FILE_BYTES,
+    INDEX_LINE_CHARS,
     HistoryIndex,
     INDEX_FILE,
     listMemory,
@@ -643,13 +644,23 @@ function memoryRules(level: "personal" | "project", thread: boolean): string {
 
     return [
         "## Memory",
-        `- memory_files keeps ${whose}. ${INDEX_FILE} is its index, ${level === "project" ? "in the project notes on your messages (the newest one that gives it)" : "below"}: one line for each topic file, as "- [Title](file.md): one line on what it holds".${level === "project" ? " Its first line is a one-line summary of where the project stands, which PiP shows; keep it current." : ""} Read a topic file (memory_files read) when its line says it bears on what you do.`,
-        "- Write when you learn something a later session would otherwise have to ask the person again: a decision, a preference, a limit, progress, an important fact. Not what code or git history already holds, nor what matters to this conversation only. Write in the turn you learn it, without waiting for the end of the task. When the person says remember or forget, do it at once.",
-        `- One subject per file. Look for a file that already covers it first; update that one, and delete one that turns out wrong. To change a file, read it, then write it whole (memory_files write, with the version read gave): never append a correction or keep old and new side by side. A file holds ${String(FILE_BYTES)} bytes at most: past that, split it or summarize it. When you add, rename, or delete a file, change its line in ${INDEX_FILE} the same way.`,
+        `- memory_files keeps ${whose}. ${INDEX_FILE} is its index, ${level === "project" ? "in the project notes on your messages (the newest one that gives it)" : "below"}: one line for each topic file, as "- [Title](file.md): one line on what it holds".${level === "project" ? " Its first line is one sentence on where the project stands now, which PiP shows: what is open and what waits on the person, not a list of what was done. Keep it current." : ""} Each line is short (${String(INDEX_LINE_CHARS)} characters at most). Read a topic file (memory_files read) when its line says it bears on what you do.`,
+        "- Write what a later session would otherwise have to ask the person again: their rules and preferences, decisions and why, limits, facts about the machine, its services and accounts. Write in the turn you learn it, without waiting for the end of the task or a summary. When the person says remember or forget, do it at once.",
+        "- Do not write what the code, git history, or pull requests already hold (merged PRs, commit ids of done work, what a change did), nor progress that matters only until the task ends.",
+        `- One subject per file, the same subject in the same file: look for a file that already covers it first, and update that one. To change a file, read it, then write it whole (memory_files write, with the version read gave): never append a correction or keep old and new side by side. Keep it true: when a fact stops being true (a thread finished, a bug is fixed, a plan was dropped), change or delete it in the same turn; leave no stale "in progress" line. A file holds ${String(FILE_BYTES)} bytes at most: past that, split it or summarize it. When you add, rename, or delete a file, change its line in ${INDEX_FILE} the same way.`,
         "- Give each fact its date and where it came from (a session and entry), for example (2026-11-24, session 12 #345).",
         "- Never put secrets (passwords, tokens, keys) in memory.",
         "- Rules for every session in a project (how to build and test, a convention) belong in its AGENTS.md. Memory files hold facts and state.",
-        ...(thread ? ["- In your final answer, list the memory files you changed."] : []),
+        ...(level === "project" && !thread
+            ? [
+                  "- The person's rules and preferences for this project (how they want to work, what needs their OK) live in one file of their own; add a new one there in the turn they state it.",
+              ]
+            : []),
+        ...(thread
+            ? [
+                  "- Write about your own task's area only: facts a later thread on it would need. The coordinator keeps the person's rules and the index's first line. In your final answer, list the memory files you changed.",
+              ]
+            : []),
     ].join("\n");
 }
 
