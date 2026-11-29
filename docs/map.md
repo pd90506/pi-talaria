@@ -14,7 +14,7 @@ pi-talaria keeps upstream's default. An install can run with `--data ~/.pi-talar
 - `config.json`: people, roles, hashed tokens, settings. `push.json`: VAPID keys and push subscriptions. `provider-limits.json`: the limits that runs wait for now, kept only as a hint (a missing or damaged file means no limit is known).
 - `launcher.json`: the launcher's access choice. `serve-mount.json`: the Tailscale Serve mount the launcher made, named by port, so a later start can clear it.
 - `launcher.lock` and `harness.lock` (each with a `.identity` file): one launcher per data folder, and one server per data folder.
-- `releases/`: release slots (`slots/<id>/`, read-only source, with `slots/<id>.json`), `current.json`, `previous.json`, `trial.json` (a switch the launcher still watches), `ledger.jsonl`, `snapshots/` (database copies), `source.json`, and `repo.git` (the app's clone of the source) (`src/server/releases.ts`).
+- `releases/`: release slots (`slots/<id>/`, read-only source, with `slots/<id>.json`), `current.json`, `running` (a link to the slot this server runs, which prompts name), `previous.json`, `trial.json` (a switch the launcher still watches), `ledger.jsonl`, `snapshots/` (database copies), `source.json`, and `repo.git` (the app's clone of the source) (`src/server/releases.ts`).
 - `data-version.json`: the data version the folder is at, which the newest declared release that ran on it wrote (`src/server/data-version.ts`).
 - `dev/`: dev instances (`instances.json`, and for each `<id>/data` with its copy of the pip folder in `<id>/data/pip`, `server.log`, `pocket.sock`) (`src/server/dev-instances.ts`).
 - `launcher-running.json`: the launcher that runs, and its server's local address, for the desktop apps ([desktop-app.md](desktop-app.md)).
