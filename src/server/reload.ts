@@ -25,7 +25,7 @@ import {
     watch,
     writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
+import { basename, dirname, join, normalize, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Extension, Registry } from "@earendil-works/pi-durable";
 import { describe } from "./errors.ts";
@@ -1212,14 +1212,99 @@ export function watchTree(directory: string, onChange: (file: string) => void): 
         }
     };
 
-    const watcher = watch(directory, { recursive: true }, (_event, name) => {
-        pending.add(name === null ? "" : normalize(name.toString()));
+    const told = (name: string) => {
+        pending.add(name);
         clearTimeout(timer);
         timer = setTimeout(settle, 200);
-    });
+    };
+
+    if (process.platform !== "linux") {
+        const watcher = watch(directory, { recursive: true }, (_event, name) => {
+            told(name === null ? "" : normalize(name.toString()));
+        });
+
+        return () => {
+            clearTimeout(timer);
+            watcher.close();
+        };
+    }
+
+    // On Linux, a watch of each folder. Node 24's recursive watch there follows each file by its inode, so after a save
+    // by rename it tells nothing more of that file: not its next edit, nor its removal.
+    const folders = new Map<string, FSWatcher>();
+
+    const follow = (folder: string) => {
+        if (folders.has(folder)) {
+            return;
+        }
+
+        let watcher: FSWatcher;
+
+        try {
+            watcher = watch(join(directory, folder), (_event, name) => {
+                if (name === null) {
+                    told("");
+
+                    return;
+                }
+
+                const file = normalize(join(folder, name.toString()));
+
+                const stamp = stampOf(join(directory, file));
+
+                told(file);
+
+                if (stamp === "folder") {
+                    followAll(file);
+                } else if (stamp === undefined) {
+                    unfollow(file);
+                }
+            });
+        } catch {
+            return;
+        }
+
+        // A folder removed ends its watch; its parent's watch tells of the removal.
+        watcher.on("error", () => unfollow(folder));
+        folders.set(folder, watcher);
+    };
+
+    // A folder, and the folders in it.
+    const unfollow = (folder: string) => {
+        for (const [each, watcher] of folders) {
+            if (each === folder || each.startsWith(`${folder}${sep}`)) {
+                watcher.close();
+                folders.delete(each);
+            }
+        }
+    };
+
+    const followAll = (folder: string) => {
+        follow(folder);
+
+        try {
+            for (const entry of readdirSync(join(directory, folder), {
+                recursive: true,
+                withFileTypes: true,
+            })) {
+                if (entry.isDirectory()) {
+                    follow(relative(directory, join(entry.parentPath, entry.name)));
+                }
+            }
+        } catch {
+            // Gone already: its parent's watch tells of it.
+        }
+    };
+
+    followAll("");
 
     return () => {
         clearTimeout(timer);
-        watcher.close();
+
+        for (const watcher of folders.values()) {
+            watcher.close();
+        }
+
+        folders.clear();
     };
 }
