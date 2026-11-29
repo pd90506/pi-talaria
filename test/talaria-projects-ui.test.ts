@@ -417,7 +417,7 @@ test(
                 }
 
                 return has(".ext-panel .talaria-row");
-            }, "the threads in the panel");
+            }, `the threads in the panel (${name})`);
 
             // What waits on the person first, then the quiet ones; the note, else its newest words, under the title.
             const listed = await rows();

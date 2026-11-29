@@ -175,8 +175,11 @@ export default function setup(pocket) {
         useEffect(() => {
             hearers.add(setNow);
 
+            // A read that ended between the render and now was not heard: take what it said.
             if (latest === null) {
                 void refresh();
+            } else {
+                setNow({ data: latest, failure });
             }
 
             return () => hearers.delete(setNow);
