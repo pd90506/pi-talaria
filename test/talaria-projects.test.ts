@@ -358,8 +358,9 @@ test("the person talks to a thread directly: its answers are theirs, not reports
             .length;
     const before = await reports();
     const answers = async () =>
-        (await modelTexts(app, thread.id as never)).filter((text) => text.includes("Done: 3 files."))
-            .length;
+        (await modelTexts(app, thread.id as never)).filter((text) =>
+            text.includes("Done: 3 files."),
+        ).length;
     const had = await answers();
 
     await say(app, thread.id as never, "a question of my own");
@@ -942,9 +943,7 @@ test("the coordinator attaches the person's newest message whole, and a quote wi
 
     const thread = app
         .sessions()
-        .find(
-            (each) => each.linkedFrom?.id === Number(coordinator) && each.title === "Cited",
-        );
+        .find((each) => each.linkedFrom?.id === Number(coordinator) && each.title === "Cited");
 
     assert.ok(thread, "the thread started");
     await until(
@@ -956,6 +955,9 @@ test("the coordinator attaches the person's newest message whole, and a quote wi
     );
     const brief = (await modelTexts(app, thread.id as never)).join("\n");
 
-    assert.match(brief, /<cited author=\\"user\\"[^>]*>\\nSTART_CITED 先看截图，然后minimize\\n第二行\\n/);
+    assert.match(
+        brief,
+        /<cited author=\\"user\\"[^>]*>\\nSTART_CITED 先看截图，然后minimize\\n第二行\\n/,
+    );
     assert.match(brief, /<cited author=\\"user\\"[^>]*>\\n，然后 minimize\\n/);
 });
