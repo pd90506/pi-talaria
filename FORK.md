@@ -247,6 +247,15 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Sync:** `reload.ts`, `room.ts`.
 - **Upstream:** maybe.
 
+### Fixes for the test suite: a watch of each folder, two upstream fixes (this PR)
+
+- **What:** on Linux, `watchTree` (`reload.ts`) watches each folder instead of one recursive watch. Two upstream commits are taken as they are: `13bc7c82` (a sleeping stall watch counts as there, so a message to a subagent starts no second one) and `3ac1b8ec` (a subagent's asking and answering times come from the app's clock). The tests make their temporary folders under `tempBase()` (`test/temp-base.ts`), and `prompt-budget` gives pi-talaria's own tools a budget of their own.
+- **Why:** Node 24's recursive watch on Linux follows each file by its inode, so after a save by rename it told nothing more of that file, and tabs did not reload for it. Without the upstream fixes, two stall watches reported the same stall twice and stopped the same call twice. The test changes let the suite pass where `TMPDIR` is in a dot folder or a group-writable one, and with a umask of 002.
+- **Files:** `src/server/reload.ts` (`watchTree`), `src/server/extensions/subagents.ts` (upstream's).
+- **Kind:** Core, C1 (a bug fix in core's own code); the subagents part is upstream's.
+- **Sync:** the two upstream commits come again with the next merge of `upstream/main`, as the same change: take upstream's side. `watchTree` in `reload.ts`.
+- **Upstream:** yes for `watchTree` (no fork names; it has its test), and for `tempBase()` in the tests.
+
 ## Single-user and one look (removals)
 
 These PRs remove upstream features that a single-user install does not need. They are the biggest source of sync conflicts: upstream keeps changing these files.
@@ -344,7 +353,7 @@ The `upstream` remote is fetch-only. Never push to it.
     npm run check && npm run lint && npm test
     ```
 
-    Some tests fail on `main` on this machine too (`prompt-budget`, `subagent-stalls`, `watch-tree`). Compare with `main`, not with zero.
+    All of them pass on `main`. The two UI tests `linked-message-ui` and `pip-board-ui` can time out under load: run them alone before you take one as broken.
 
 6. **Try it.** Run the branch as a dev instance (`dev_instance start`) and use Projects, the side dock, and a phone width.
 7. **Open one PR** against `pd90506/pi-talaria` named "Sync upstream to <sha>". Its description lists the upstream PRs taken and each conflict and how it was resolved. Update the fork point at the top of this file after the merge.
