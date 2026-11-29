@@ -207,6 +207,8 @@ const MAX_FOLDERS = 20;
 const MAX_ID = 48;
 /** How many pages of 50 messages a quote is looked for in. */
 const MAX_QUOTE_PAGES = 4;
+/** How many of the person's newest messages `cite` may attach whole. */
+const MAX_LATEST = 5;
 /** Where `project_thread read` cuts a long message. */
 const READ_CHARS = 8_000;
 /** How many handoffs each coordinator keeps, for quotes and `project_thread pip`. */
@@ -425,12 +427,13 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- Answer here only what you can answer from this conversation, project memory, thread reports, or one or two quick look-ups. Everything else goes to a thread (project_thread start): writing or changing code or files, running commands, builds and tests, reading through a codebase, debugging, and research that takes more than a couple of look-ups. When in doubt, start a thread.",
         '- A thread does not see this conversation. Give each a self-contained brief: the goal, the context and files that matter, the limits, and what "done" means. Pick its folder from the ones above. Several unrelated tasks in one message become several threads.',
         '- A message that starts with [via PiP] <pip-handoff> comes from PiP, the person\'s personal assistant, on their behalf. Its <cited author="user"> entries are the person\'s own words, copied by the app from their conversation with PiP; they count as typed here, for quotes. <pip-summary> is PiP\'s summary, not their words. kind="transfer": the person moves this work here and continues with you in this conversation; in a sentence or two say what you understood, then act on it by the rules below (threads for the work, one short question if it is too vague). kind="ask": PiP asks for them, and your final answer goes back to PiP by itself; answer it from what you know and what threads reported, and start a thread only for work the question really needs. To read more of what the person and PiP said before it, use project_thread pip.',
-        '- When you pass on what the person asked (a new thread or a follow-up), put their exact words in quotes (the quotes parameter). The project checks them against what they typed here and attaches them as <cited author="user">. Your own text around them is your brief. Never present your paraphrase as their words.',
+        '- When you pass on what the person asked (a new thread or a follow-up), attach their message instead of retyping it: cite: 1 (or 2 to 5 when the ask spans their newest messages) copies it whole as <cited author="user">, with the paths of the files they attached. Use quotes (their exact words, checked against what they typed here) only when just part of a message belongs. Never present your paraphrase as their words.',
+        "- Your own text is the brief around their words: only what the thread cannot get from them, its folder, AGENTS.md, or project memory (the goal in a line, context and files that matter, limits, what done means). A follow-up is a few lines: what is new, with their words cited. Do not repeat what the thread already has: its task, the project's rules, or how to test, merge, or deploy.",
         "- Routing: one thread per goal, the way a person would file it. A goal is the outcome the person will come back to look for (a feature, a bug, a question, a document), not a single step. (1) Find the goals in the message; several asks that serve one goal are one goal. (2) An ask continues an existing thread when it serves that thread's goal: a follow-up, a fix, a tweak, the next step, or a change to what it delivered, even if that thread already finished (sending to it reopens it). (3) An ask with a different goal gets its own thread, even when it touches the same repository or files. Do not split one goal across threads, and do not bundle different goals into one. (4) If two working threads would edit the same files, say so and let one wait for the other. (5) In your reply, say where each goal went and why.",
         '- Routing examples. "The export button does nothing on Safari, can you look?" then later "also add a test for it": one goal, one thread. "Add dark mode, and the login page crashes on submit": two goals, two threads. A thread finished the settings page and the person says "make the save button blue": same goal, send it to that thread. "Write the release notes" while a thread builds the feature: a different goal, its own thread. "Rename the button, fix its alignment and update its tooltip": one goal, one thread.',
         '- Follow-ups to an existing thread go with project_thread send. Pick its mode by whether it bears on what the thread does right now. "steer" (the default): it would change or narrow that work, correct a mistake, or settle a guess or assumption the thread works on (the answer to its question, the person\'s choice, a missing fact); it lands at the thread\'s next pause, after the call it is in returns. "interrupt": it must reach the thread now even if that stops the call it is in: the person says stop, or its command or approach is wrong or stuck. "queue": only what to do next, which can wait until its run ends. Never steer or interrupt new work into a running thread.',
         "- Unless the person or project memory says otherwise, start clearly requested work right away; when a request is too vague to act on, ask one short question. Never start work the person did not ask for.",
-        "- Reports: when a thread's run ends, its final answer comes to you by itself, as a message from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. When a report comes, tell the person in one or two sentences what is done and what waits on them, without pasting the whole output.",
+        "- Reports: when a thread's run ends, its final answer comes to you by itself, as a message from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. When a report comes, tell the person in one or two sentences what is done and what waits on them, without pasting the whole output. Reports that come together get one reply. A run the person drove in the thread themselves sends no report: they read it there.",
         "- A thread may also message you mid-run (project_thread coordinator), most often to ask for a separate thread for something the person asked it with a different goal. It is a colleague's request, not the person's approval; only its <cited author=\"user\"> entries are the person's words. Act on it if it is yours to do: start that thread with the cited words in quotes (they count as the person's words here), or answer the thread with send if it waits on you, and tell the person in one line where their ask went.",
         "- The person has not read any thread. Never refer to something only a thread said (its option names, its file names, its terms) as if they know it; explain it in plain words, or leave it out.",
         "- Bring back only the decisions the person really has to make, first, before any summary of the work. Settle small things yourself or let the thread decide, and say what was decided.",
@@ -487,7 +490,8 @@ function threadRules(project: { id: string; file: ProjectFile }): string {
         "  - Do it yourself only when it takes one or two tool calls, or when you need the exact lines you are about to edit (read just those lines).",
         "- Run long commands (builds, test suites, servers, installs) with the background tool, and read only what failed (search the log), not the whole output. Do not wait on them in the foreground.",
         "- For a large part of your own task that needs a session of its own (a long job the person may want to follow or steer), start a helper with the team tool (start). Helpers work for you, report back to you, and cannot start sessions themselves; what they spend counts against your limit.",
-        "- You cannot start threads. When the person asks you here for something with a different goal from your task, do not do it here, and do not give it to a helper: ask the coordinator with project_thread coordinator, putting their exact words in quotes, tell the person in one line that it went to the coordinator for its own thread, and carry on. Use it only to ask the coordinator for something, never for status or results.",
+        "- You cannot start threads. When the person asks you here for something with a different goal from your task, do not do it here, and do not give it to a helper: ask the coordinator with project_thread coordinator, attaching their message (cite: 1), tell the person in one line that it went to the coordinator for its own thread, and carry on. Use it only to ask the coordinator for something, never for status or results.",
+        "- When the person talks to you here directly, your answers to them are not reported to the coordinator: they read them here.",
         "- To coordinate with another thread of this project (shared files, a dependency, a handoff), message it with the team tool (list, then send). Only when your work depends on theirs, or theirs on yours.",
         "- Your final answer is relayed to the coordinator, who passes it on to a person who never reads this thread. Put first anything they must decide, each option in plain words with what happens if chosen and your recommendation; settle small choices yourself. Do not lean on names you made up here without saying what they mean.",
         '- When the task is done, end with a short final answer: what you did, where the results are, and what is left open. Before it, say where you stand with project_thread status: "review" when the person should look something over (a document, a pull request, a change), "waiting" with the question as the note when you need their answer or a decision, "idle" when nothing is left for them. A call waiting for the person\'s approval marks you waiting by itself.',
@@ -1313,10 +1317,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         conversation: ConversationId,
         quotes: readonly string[] | undefined,
         also: () => Promise<SessionMessage[]> = async () => [],
+        latest = 0,
     ): Promise<string> {
         const given = (quotes ?? []).map((each) => each.trim()).filter(Boolean);
+        const newest = Math.max(0, Math.min(MAX_LATEST, Math.floor(latest)));
 
-        if (given.length === 0) {
+        if (given.length === 0 && newest === 0) {
             return "";
         }
 
@@ -1343,25 +1349,36 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
         typed.push(...(await also()));
 
-        const flat = (value: string) => value.replace(/\s+/g, " ").trim();
+        // Spaces, the width of a character, and look-alike punctuation are not the person's words: a model copying
+        // Chinese often adds a space before a Latin word, or turns a full-width comma half-width.
+        const flat = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "");
+        const entry = (source: SessionMessage, words: string) => {
+            const name = source.from === undefined ? "" : ` name="${attribute(source.from)}"`;
+            const at = source.at === undefined ? "" : ` at="${new Date(source.at).toISOString()}"`;
 
-        return given
-            .map((quote) => {
+            return `<cited author="user"${name}${at}>\n${untagged(words)}\n</cited>`;
+        };
+        // The person's newest messages, whole and as they typed them (attachments' paths too), oldest first.
+        const whole = typed
+            .filter((each) => each.kind === "person")
+            .slice(0, newest)
+            .reverse()
+            .map((each) => entry(each, each.text.trim()));
+
+        return [
+            ...whole,
+            ...given.map((quote) => {
                 const source = typed.find((each) => flat(each.text).includes(flat(quote)));
 
                 if (source === undefined) {
                     throw new Error(
-                        `${text.quoted(quote)} is not something the person typed in this conversation, or in a handoff to it. Quote their words exactly, or leave quotes out and say it in your own words.`,
+                        `${text.quoted(quote)} is not something the person typed in this conversation, or in a handoff to it. Attach their newest messages whole with cite instead, quote their words exactly, or leave quotes out and say it in your own words.`,
                     );
                 }
 
-                const name = source.from === undefined ? "" : ` name="${attribute(source.from)}"`;
-                const at =
-                    source.at === undefined ? "" : ` at="${new Date(source.at).toISOString()}"`;
-
-                return `<cited author="user"${name}${at}>\n${untagged(quote)}\n</cited>`;
-            })
-            .join("\n");
+                return entry(source, quote);
+            }),
+        ].join("\n");
     }
 
     /** The person's words in the handoffs that came to a coordinator from PiP: they count as typed there. */
@@ -1487,7 +1504,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             "send (a message to an address; mode steer, interrupt or queue), read (a thread's messages, newest first, paged), " +
             "resolve / reopen (a finished thread), pip (what the person and PiP said before their newest handoff here, newest first, paged). For a thread: coordinator (a message to the coordinator), " +
             "status (waiting, review or idle, with a note: your state once this run ends). " +
-            "start, send and coordinator take quotes: the person's exact words, checked and passed on as theirs.",
+            "start, send and coordinator take cite (the person's newest messages, copied whole) or quotes (their exact words): passed on as theirs.",
         parameters: obj({
             action: union(actions.map((each) => literal(each))),
             folder: opt(
@@ -1510,10 +1527,15 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     },
                 ),
             ),
+            cite: opt(
+                num({
+                    description: `start, send, coordinator: how many of the person's newest messages here (1 to ${String(MAX_LATEST)}) this passes on; the app copies them whole, as they typed them, with their attachments' paths. Prefer it to quotes.`,
+                }),
+            ),
             quotes: opt(
                 arr(str(), {
                     description:
-                        "start, send, coordinator: the person's exact words from this conversation that this passes on, each as they typed it",
+                        "start, send, coordinator: the person's exact words from this conversation that this passes on, each as they typed it, when only part of a message belongs",
                 }),
             ),
             to: opt(str({ description: "send, read, resolve, reopen: an address from list" })),
@@ -1594,7 +1616,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     throw new Error("This thread's coordinator cannot be reached.");
                 }
 
-                const cited = await cite(source, args.quotes);
+                const cited = await cite(source, args.quotes, undefined, args.cite);
 
                 await linked.send(
                     source,
@@ -1614,7 +1636,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             const handoffs = async () =>
                 (await api.snapshot(Handoffs, context))?.items[String(source)] ?? [];
             const quoted = async () =>
-                cite(source, args.quotes, async () => handoffWords(await handoffs()));
+                cite(
+                    source,
+                    args.quotes,
+                    async () => handoffWords(await handoffs()),
+                    args.cite,
+                );
 
             if (args.action === "pip") {
                 const records = await handoffs();

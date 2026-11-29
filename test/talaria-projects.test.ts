@@ -108,6 +108,22 @@ before(async () => {
             return call("search_history", { query: "3 files" });
         }
 
+        if (
+            role === "user" &&
+            text.includes("START_CITED") &&
+            !text.includes("Task for a new thread")
+        ) {
+            return call("project_thread", {
+                action: "start",
+                folder: work,
+                title: "Cited",
+                message: "Do what they asked.",
+                cite: 1,
+                // A model copying Chinese adds a space before a Latin word: still the person's words.
+                quotes: ["，然后 minimize"],
+            });
+        }
+
         if (role === "user" && text.includes("START_THREAD")) {
             return call("project_thread", {
                 action: "start",
@@ -333,6 +349,23 @@ test("the coordinator's prompt says it coordinates the project, and its thread s
             (await modelTexts(app, coordinator)).some((text) => text.includes("Done: 3 files.")),
         "the thread's report",
     );
+});
+
+test("the person talks to a thread directly: its answers are theirs, not reports to the coordinator", async () => {
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const reports = async () =>
+        (await modelTexts(app, coordinator)).filter((text) => text.includes("finished its run"))
+            .length;
+    const before = await reports();
+    const answers = async () =>
+        (await modelTexts(app, thread.id as never)).filter((text) => text.includes("Done: 3 files."))
+            .length;
+    const had = await answers();
+
+    await say(app, thread.id as never, "a question of my own");
+    await until(async () => (await answers()) > had, "the thread's answer to the person");
+    await new Promise((done) => setTimeout(done, 400));
+    assert.equal(await reports(), before, "no report for a run only the person drove");
 });
 
 test("the coordinator cannot pass off its own words as the person's, nor run commands", async () => {
@@ -902,4 +935,27 @@ test("the coordinator's system prompt stays the same: threads and memory come as
     assert.ok(mine().length >= 6);
     assert.equal(prompts.size, 1);
     assert.doesNotMatch([...prompts][0]!, /Open threads|<memory level=\\"project\\"/);
+});
+
+test("the coordinator attaches the person's newest message whole, and a quote with a space added still counts", async () => {
+    await say(app, coordinator, "START_CITED 先看截图，然后minimize\n第二行");
+
+    const thread = app
+        .sessions()
+        .find(
+            (each) => each.linkedFrom?.id === Number(coordinator) && each.title === "Cited",
+        );
+
+    assert.ok(thread, "the thread started");
+    await until(
+        async () =>
+            (await modelTexts(app, thread.id as never)).some((text) =>
+                text.includes("Task for a new thread"),
+            ),
+        "the thread's brief",
+    );
+    const brief = (await modelTexts(app, thread.id as never)).join("\n");
+
+    assert.match(brief, /<cited author=\\"user\\"[^>]*>\\nSTART_CITED 先看截图，然后minimize\\n第二行\\n/);
+    assert.match(brief, /<cited author=\\"user\\"[^>]*>\\n，然后 minimize\\n/);
 });
