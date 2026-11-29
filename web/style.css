@@ -389,6 +389,22 @@ body {
 }
 
 /*
+ * No blur under the status bar, on any page. iOS 26 and later draw a soft blur down past the status bar, over the top
+ * bar's title, unless a fixed element is at the top edge: then they draw the bar in that element's color, solid. A
+ * panel over the conversation (a project's threads, Files) is fixed and showed no blur; the conversation, the home
+ * list, and the pages were in the page's flow and blurred. So on a phone the whole app is the fixed element. It is as
+ * tall as before (`height`, and the keyboard's room below), from the top: no `bottom`, which would fight that height.
+ */
+@media (max-width: 959px) {
+    .layout:not(.framed) {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+    }
+}
+
+/*
  * The status bar's ground (index.html): a fixed strip as tall as the status bar, in the window's color. iOS 26 and later
  * no longer read `theme-color`: a solid fixed element at the top edge is what iOS takes the bar's color from instead.
  * It sets the color only: the blur iOS 27 draws down past the bar, over the top bar's title, goes only with
