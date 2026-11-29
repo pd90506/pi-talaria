@@ -27,7 +27,7 @@ import {
     SocketPathError,
 } from "./socket-path.ts";
 import { DATA_VERSION, READABLE_FROM } from "./data-version.ts";
-import { noteDataVersion, unreadableReason } from "./releases.ts";
+import { noteDataVersion, stableAppRoot, unreadableReason } from "./releases.ts";
 import { sandboxLabel } from "./sandbox.ts";
 import { ownPipCopy } from "./talaria-pip.ts";
 import { restoreMissingNpmPackage } from "./update-state.ts";
@@ -285,6 +285,13 @@ const [{ PocketApp: App }, { createHandler: makeHandler }, { watchTree }] = awai
     import("./http.ts"),
     import("./reload.ts"),
 ]);
+
+// Point `releases/running` at this slot before any work resumes: prompts name the code by that link, and a run that
+// resumes now reads it before its next prompt would move it. Without this, it named the release before until then.
+if (options.sandbox === undefined) {
+    stableAppRoot(APP_ROOT);
+}
+
 const opened = await App.open({
     dataDir: options.data,
     defaultCwd: options.cwd,
