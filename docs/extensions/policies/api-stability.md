@@ -57,7 +57,7 @@ These members are public:
 - [`annotateTurns(name, annotate)`](../reference/host.md#annotateturns), `Turn`, and `TurnAnnotator`: notes for the model after a person's message (experimental, since 0.30.0: [Turn notes](../turn-notes.md))
 - `on(event, listener)` and the events of `AppEvents` (experimental, since 0.22.0: [Events, services, and settings](../services-settings.md))
 
-These members are on `host` for Pi Pocket's own built-in extensions: `guard`, `approvals`, `schedules`, `goals`, `browsers`, `memory`, `watches`, `repoWatches`, `gallery`, `updates`, `pip`, `pipCompaction`, `toolNames`, `stopToolCall`, `waitsForLimit`, and `alertOwner`, and `linkedSessions.activity`, `linkedSessions.stopCall`, and `linkedSessions.onLedRun`. They are **internal**. A drop-in can read them, but their shapes can change in any release. One of them becomes public only through a request for an extension point ([core-or-extension.md](core-or-extension.md#ask-for-a-new-extension-point)).
+These members are on `host` for Pi Pocket's own built-in extensions: `approvals`, `schedules`, `background`, `sessionCleanup`, `goals`, `browsers`, `watches`, `repoWatches`, `pip`, `pipCompaction`, `devInstances` (pi-talaria), `toolNames`, `stopToolCall`, `waitsForLimit`, and `alertOwner`, and `linkedSessions.activity`, `linkedSessions.stopCall`, and `linkedSessions.onLedRun`. They are **internal**. A drop-in can read them, but their shapes can change in any release. One of them becomes public only through a request for an extension point ([core-or-extension.md](core-or-extension.md#ask-for-a-new-extension-point)).
 
 The host's members do not change while modules reload. A new member comes only after a restart, so a module that uses a new member must check that it is there ([Using the host](../host.md)).
 
@@ -93,7 +93,7 @@ The host's members do not change while modules reload. A new member comes only a
 - The variables `--text`, `--muted`, `--accent`, `--bg`, `--card`, `--line`, `--err`, `--warn`, and `--ok`. They follow the theme.
 - The classes `button` (with `primary`), `error-box`, `muted`, `small`, `mono`, and `setting`.
 - All other CSS is internal: other classes, other variables, the structure of the page, and the IDs of its elements.
-- Themes, new in 0.14.0, have a public surface of their own: the tokens, `data-part` names, and states in the theme surface reference.
+- Themes, new in 0.14.0, have a public surface of their own upstream: the tokens, `data-part` names, and states. pi-talaria removed themes (#13), so it keeps no theme surface; the theme rules below (A12, A20) are upstream's.
 
 ### 8. Events
 
@@ -107,6 +107,8 @@ The host's members do not change while modules reload. A new member comes only a
 - **Promise:** core's names start with `pocket.`, and core never uses `x.` names, in the store or in the browser.
 
 ### 10. The gallery entry format
+
+pi-talaria has no gallery (removed in #13). This section is upstream's, kept so the numbers stay the same.
 
 - Index format 1, and the fields of an entry, as the index's [README](https://github.com/TannerMidd/pi-pocket-extensions#an-entry) gives them. Where the README and `src/server/gallery/entry.ts` do not agree, `entry.ts` is correct.
 - Pi Pocket refuses an entry with a field that it does not know. So an entry can use a new field only when its `minPocket` is a release that reads that field. Tools that make entries (**Share…**) leave a new field out when it is empty, as they do with `declares.commands`.

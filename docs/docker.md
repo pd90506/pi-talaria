@@ -36,7 +36,7 @@ Every folder that matters is a bind mount, so it stays outside the container and
 | ---------------------- | ------------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
 | `PI_POCKET_DATA`       | `./data`            | `/data`            | `pocket.sqlite`, `config.json`, `push.json`, uploads, worktrees, the browser profile, and logging |
 | `PI_POCKET_EXTENSIONS` | `./data/extensions` | `/data/extensions` | The owner's drop-in extensions, loaded from this folder                                           |
-| `PI_POCKET_THEMES`     | `./data/themes`     | `/data/themes`     | The owner's themes, loaded from this folder                                                       |
+| `PI_POCKET_THEMES`     | `./data/themes`     | `/data/themes`     | Upstream's themes folder; pi-talaria has no themes and does not read it                           |
 | `PI_POCKET_PI_DIR`     | `./data/pi`         | `/home/node/.pi`   | Pi's `agent/` folder: `auth.json`, `settings.json`, skills, prompts, trust, sessions, packages    |
 | `PI_POCKET_WORKSPACE`  | `./data/workspace`  | `/workspace`       | The projects Pi works on, and where new sessions start                                            |
 

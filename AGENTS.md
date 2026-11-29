@@ -13,3 +13,14 @@ Pi Pocket is often edited from inside itself, while it runs. [docs/map.md](docs/
 - The server is plain TypeScript run by Node's type stripping: only erasable syntax (no enums, no parameter properties, no namespaces). Imports use `.ts` extensions.
 - Code style is Prettier (`.prettierrc.json`: 4 spaces, 100 columns) plus ESLint's layout rules (`eslint.config.js`): braces on every `if` and loop, and a blank line after declarations, around blocks, and before `return` and `throw`. Run `npm run format` after editing. Prettier leaves the markup in `html` templates alone, so lay it out by hand the same way: 4 spaces per level, and a tag that runs past 100 columns gets one attribute per line and its children on their own lines. In htm a line break is not a space: break only where there is no space, or between tags, never inside running text.
 - Run `npm run check`, `npm run lint`, and `npm test` after server changes.
+
+## This fork (pi-talaria)
+
+This repository is pi-talaria, a fork of [TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket). [FORK.md](FORK.md) lists every change against upstream and says how to sync upstream. Keep the fork easy to sync:
+
+- **Decide core or extension first.** Before any change, decide where it goes with [docs/extensions/policies/core-or-extension.md](docs/extensions/policies/core-or-extension.md) (rules C1 to C17).
+- **Prefer a drop-in or an extension.** When the public API (`host`, `web`, `pocket`) can do it, write a drop-in or a module in `src/server/extensions/`, and leave core unchanged. The PR description must name the rule that it follows (for example "Extension, C6" or "Core, C1"), as C16 says.
+- **When core must change, keep the change small.** Change only what the feature needs. Prefer one new extension point in core, and put the specific use in an extension (C7). Send the core part and the extension as separate commits (C17).
+- **Docs and FORK.md go with the code.** A PR that changes code must also update the `docs/` pages that describe that code (`docs/map.md`, `docs/architecture.md`, `docs/features.md`, the extension guides and references) and its entry in `FORK.md`. A new fork change gets a new entry there.
+- **Mark extension points that suit upstream.** When a new extension point, or a core fix, is general enough for upstream, say so in the PR and mark it "Upstream: yes" in `FORK.md`, with what it needs first (tests, docs, a name that is not talaria's). Keep fork-only names (`talaria`, `PI_TALARIA_*`) out of such a point.
+- **Upstream is fetch-only.** The `upstream` remote must never be pushed to. Open PRs against `pd90506/pi-talaria`.

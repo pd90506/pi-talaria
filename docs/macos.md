@@ -52,6 +52,9 @@ Inside sessions, `node` and `npm` are the package's own, and a global npm instal
 
 ## Updates
 
+> [!NOTE]
+> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: App menu → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
+
 App menu → **Update Pi Pocket** updates the package in `app/`, as for any global npm install, and restarts; it needs npm's registry. The Node.js in `node/` stays the one that the package installed. A newer package brings a newer Node.js and its own `pi-pocket`; install it over the old one. It stops a running Pi Pocket first (work in progress continues when Pi Pocket starts again), and it keeps a newer `pi-pocket` that the app already updated to.
 
 Pi Pocket.app checks the package before it starts it: when `app/` holds an older `pi-pocket` than the app itself (an install that did not finish), it says so in an alert and starts nothing. Install the same package again to put its `pi-pocket` back.

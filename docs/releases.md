@@ -37,6 +37,9 @@ A pre-release on GitHub is not the repository's latest release, and the version 
 
 ## Running betas
 
+> [!NOTE]
+> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: App menu → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
+
 - **From the app**: turn on **Beta updates** in App menu → Extensions → Installed → Pi Pocket updates (since 0.27.0). App menu → Update Pi Pocket then offers betas too, marked **Beta**. Turn it off to wait for the next stable release: the app never offers an older version. With **Install new versions by themselves** on too, betas install by themselves.
 - **A global npm install**: `npm install -g pi-pocket@beta`. Go back with `npm install -g pi-pocket@latest`.
 - **A git checkout**: `git checkout v0.27.0-beta.1`, then `npm install`.

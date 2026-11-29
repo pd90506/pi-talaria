@@ -2,29 +2,30 @@
 
 These pages are for agents and people who change how Pi works in Pi Pocket, extend Pi Pocket, or change its code. Pi's system prompt gives their full paths. The links here are relative to this folder.
 
+This repository is pi-talaria, a single-user fork of Pi Pocket. [FORK.md](../FORK.md) lists each change against upstream and how to sync it; [AGENTS.md](../AGENTS.md) has the rules for new changes.
+
 ## Where things are
 
 - **The code** is in the folder above this one (`web/`, `src/`, `docs/`, `test/`). It runs directly from these files: there is no build.
-- **The data** is in `~/.pi-pocket/`, or in `PI_POCKET_DIR`. The launcher shows it as **Data**.
+- **The data** is in `~/.pi-pocket/`, or in `PI_POCKET_DIR`, or in the folder `--data` names (an install can use `--data ~/.pi-talaria`, as this machine's systemd unit does). The launcher shows it as **Data**. These pages say `~/.pi-pocket/` for the data folder wherever it is.
     - `config.json` has the people, roles, tokens, invites, and settings.
     - `pocket.sqlite` has all sessions.
     - `extensions/` has the owner's drop-in extensions.
-    - `themes/` has the owner's themes.
-    - Change the data through the app, never in these files: the server keeps them in memory, and writes over them. There are two exceptions: `extensions/`, where drop-ins go ([extensions.md](extensions.md)), and `themes/`, where themes go (extensions/themes.md).
-- **Pi's own files** are in `~/.pi/agent/`: sign-ins, models, settings, `AGENTS.md`, skills, and prompt templates. Pi Pocket uses them as Pi does. It only reads Pi's sessions (`sessions/`), so that the owner can continue one here.
+    - `releases/` has the release slots, `worktrees/` the sessions' and threads' git worktrees, and `dev/` the dev instances.
+    - Change the data through the app, never in these files: the server keeps them in memory, and writes over them. The one exception is `extensions/`, where drop-ins go ([extensions.md](extensions.md)).
+- **Pi's own files** are in `~/.pi/agent/`: sign-ins, models, settings, `AGENTS.md`, skills, and prompt templates. Pi Pocket uses them as Pi does. pi-talaria does not read Pi's sessions (`sessions/`): Continue a Pi session was removed.
 
 ## Pick the lightest change
 
 Each step goes further than the step before it, and needs more care. Use the first one that does the job.
 
-| To change                                                          | Use                                                                             | Read                                   |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------- |
-| How Pi works in a project, or everywhere                           | An `AGENTS.md` in the project, or Pi's own in `~/.pi/agent/`                    | [customizing.md](customizing.md)       |
-| A procedure that Pi follows on request                             | A skill, or a prompt template: both become slash commands                       | [customizing.md](customizing.md)       |
-| What Pi can do: a new tool, a rule in its prompt, a check on calls | A drop-in extension in `~/.pi-pocket/extensions/`, which the owner turns on     | [extensions.md](extensions.md)         |
-| What the app shows: a page, a rail button, a route of your own     | The same drop-in, with a web part                                               | [extensions/app.md](extensions/app.md) |
-| How the app looks and is laid out                                  | A theme: a folder of CSS in `~/.pi-pocket/themes/`, from Appearance → Duplicate | extensions/themes.md                   |
-| Pi Pocket itself: its screens, its server, a built-in extension    | Its code, while it runs                                                         | [self-editing.md](self-editing.md)     |
+| To change                                                          | Use                                                                         | Read                                   |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- | -------------------------------------- |
+| How Pi works in a project, or everywhere                           | An `AGENTS.md` in the project, or Pi's own in `~/.pi/agent/`                | [customizing.md](customizing.md)       |
+| A procedure that Pi follows on request                             | A skill, or a prompt template: both become slash commands                   | [customizing.md](customizing.md)       |
+| What Pi can do: a new tool, a rule in its prompt, a check on calls | A drop-in extension in `~/.pi-pocket/extensions/`, which the owner turns on | [extensions.md](extensions.md)         |
+| What the app shows: a page, a rail button, a route of your own     | The same drop-in, with a web part                                           | [extensions/app.md](extensions/app.md) |
+| Pi Pocket itself: its screens, its server, a built-in extension    | Its code, while it runs                                                     | [self-editing.md](self-editing.md)     |
 
 A drop-in extension stays when Pi Pocket updates, and the owner can turn it off in the app. A change to Pi Pocket's code is for each person who uses this copy, and can break it for all of them.
 
@@ -35,7 +36,7 @@ A drop-in extension stays when Pi Pocket updates, and the owner can turn it off 
     - The members of `host`, `web`, and `pocket` are in [extensions/reference/](extensions/reference/host.md).
     - The exact types are in [types/pocket.d.ts](../types/pocket.d.ts).
     - Working examples are in [examples/](examples/).
-- [extensions/policies/](extensions/policies/index.md): the rules for extensions and changes to Pi Pocket: what belongs in core, the public API and how it changes, the security model for authors, and the gallery's review.
+- [extensions/policies/](extensions/policies/index.md): the rules for extensions and changes to Pi Pocket: what belongs in core, the public API and how it changes, and the security model for authors (pi-talaria has no extension gallery).
 - [self-editing.md](self-editing.md): how to change Pi Pocket's code while it runs, check the change, and undo a change that breaks it.
 - [embedders.md](embedders.md): the app bridge, for an embedder (an app that shows Pi Pocket inside itself, such as an Electron or Tauri wrapper): `/api/pocket/info`, `window.pocketHost`, and notifications without Web Push.
 - [running.md](running.md): launcher options, updates and backups, Android, remote access, and reverse proxy examples.

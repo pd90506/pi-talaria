@@ -2,6 +2,8 @@
 
 Status: **built**, on branch `pocket/docs-site` for 0.14.0: `docs-site/`, the two workflows, the split guides, the reference (`docs-reference`), and the policies (`extension-guidelines`). This page is the design as the owner approved it; where the build differs, a note says so. `docs-site/README.md` tells how the site works now.
 
+pi-talaria later removed the gallery and themes (#13): the gallery pages named below (`publishing.md`, `gallery-entry.md`, `gallery-review.md`) are gone, and so is `extensions/themes.md`.
+
 Built differently, after the security and quality reviews:
 
 - A run of `pages.yml` by hand publishes `main` only, and both workflows install with `npm ci --ignore-scripts`. The owner adds required reviewers to the `github-pages` environment.
@@ -47,7 +49,6 @@ Guides
   Cleanups .......................... extensions/cleanups.md ← "Cleanups"
   Testing ........................... extensions/testing.md ← "Testing", with more steps
   Publishing to the gallery ......... extensions/publishing.md ← "The gallery", "Sharing yours"
-  Themes ............................ extensions/themes.md (new, from the theming work of 0.14.0)
   Making it built in ................ extensions/built-in.md ← "A built-in extension"
 Reference
   Types for your editor ............. extensions/reference/types.md (new) and types/pocket.d.ts

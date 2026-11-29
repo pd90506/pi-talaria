@@ -1,0 +1,304 @@
+# pi-talaria: changes against upstream
+
+pi-talaria ([pd90506/pi-talaria](https://github.com/pd90506/pi-talaria)) is a fork of Pi Pocket ([TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket)). This file lists every change that the fork makes against upstream, and tells how to sync upstream. [AGENTS.md](AGENTS.md#this-fork-pi-talaria) has the rules for new changes. Each new fork PR must add or update its entry here.
+
+## The fork point
+
+- **Fork point:** `8892071f` ("Merge pull request #385 from TannerMidd/docs/main-readme-refresh", 2026-11-22). It is `git merge-base upstream/main main`.
+- **Since then:** 47 PRs on `main` (#1 to #50; #3, #44, and #49 were closed without a merge). Upstream had no new commits when this file was written (2026-11-28).
+- **Size:** about 320 files changed, +17,600 and −41,700 lines. Most of the removed lines are features that a single-user install does not need (see [Removed features](#removed-features)).
+- **Names that stay upstream's:** the package is still `pi-pocket` (`package.json`, version 0.30.1, with upstream's `repository` and `homepage`), the command is `pi-pocket`, and the environment variables are `PI_POCKET_*`. Only new settings use `PI_TALARIA_*`. Keep it so: a rename touches every file and makes each sync a conflict.
+- **Data folder:** the code default is still `~/.pi-pocket`, or `PI_POCKET_DIR` (`src/server/config.ts`, `src/launcher/data-dir.ts`). This install runs with `--data ~/.pi-talaria` from its systemd unit, with `PI_CODING_AGENT_DIR=~/.pi-talaria/agent`. The docs say `~/.pi-pocket` for the default; read it as "the data folder".
+- **Stored data:** `DATA_VERSION` is 1 and `READABLE_FROM` is 0 (`src/server/data-version.ts`, from #30). No fork PR raised them. The only document kind removed is `pocket.memory` (#20); the fork added no document kind to `src/server/docs.ts`. Its own documents use module names (`x.talaria-projects.projects`).
+- **Extension API level:** `POCKET_API` is still 2. The new `pocket` members (#8, #15, #37, #46, #47, #50) are experimental, marked "0.31.0" in [api-versions.md](docs/extensions/reference/api-versions.md).
+
+## How to read an entry
+
+- **What / Why:** the change and the reason for it.
+- **Files:** the main files. Tests and docs are left out.
+- **Kind:** _Core_ (`src/server/` outside `extensions/`, `web/`, `types/`), _Extension_ (a module in `src/server/extensions/`), or _Removal_. The rule is the one from [core-or-extension.md](docs/extensions/policies/core-or-extension.md).
+- **Sync:** what to watch for when upstream changes the same place.
+- **Upstream:** _yes_ (general, can go upstream as it is or with small changes), _maybe_ (needs a rename or a split first), or _no_ (fork only).
+
+## Access
+
+### #1 Tailscale login as the owner (`56269a67`)
+
+- **What:** with `PI_TALARIA_TAILSCALE_LOGIN` set, a request with no cookie or token whose `Tailscale-User-Login` header (set by `tailscale serve`) matches it is the owner.
+- **Why:** sign in from the owner's own tailnet devices with no token.
+- **Files:** `src/server/auth.ts`.
+- **Kind:** Core, C1 (who may do what).
+- **Sync:** small; conflicts only when upstream changes `Auth.user()`.
+- **Upstream:** maybe, as an opt-in with a `PI_POCKET_*` name. It is safe only behind a `--socket` that only `tailscale serve` reaches.
+
+## Projects (PiP, coordinators, threads)
+
+The Projects feature is the fork's main addition. The workflow is the built-in module `talaria-projects` (C6, C13). The mechanisms it needs went into core as small extension points on `host` and `pocket` (C5, C7). Its `index.js` and `style.css` are the browser part.
+
+### #2 Projects skeleton (`14ae8063`)
+
+- **What:** the `talaria-projects` module: projects in `~/pip/projects/<id>/` (`project.json`, `AGENTS.md`, `memory/`; `PI_TALARIA_PIP_DIR` moves `~/pip`), one coordinator session each, the `project_thread` tool, PiP's `projects` tool, and the Projects page. Agent Teams is on by default.
+- **Why:** one long-running coordinator per goal, with threads that do the work, after Claude Code Projects.
+- **Files:** `src/server/extensions/talaria-projects.ts` (+ `talaria-projects/`), `host.ts`, `http/extension-routes.ts` (`linkedFrom` in `request.sessions()`), `pip.ts`, `reload.ts`, `app.ts`.
+- **Kind:** Extension, C6 and C13; the small core parts are C5.
+- **Sync:** `reload.ts` (module order), `pip.ts` (`PIP_ONLY_EXTENSIONS`).
+- **Upstream:** the module, no (fork workflow). `linkedFrom` in `request.sessions()`, yes.
+
+### #4 Read-only coordinator, checked quotes, reading threads (`c04ea998`)
+
+- **What:** the coordinator cannot run `bash`, `write`, `edit`, `subagent`, `background`, `team`, `codemode`. Messages between coordinator and threads carry the person's words as `<cited author="user">`, checked against what the person typed. `project_thread read` and `coordinator`.
+- **Why:** the coordinator organizes and threads work; another agent's words must never pass for the person's.
+- **Files:** `talaria-projects.ts`; core `session-messages.ts` (new), `host.ts` (`host.linkedFromOf`, `host.messagesOf`), `linked-sessions.ts` (`read`, `lead` and `started` in `list`).
+- **Kind:** Extension for the rules (C6); Core for the new `host` members (C5, C7).
+- **Sync:** `linked-sessions.ts` is a hot spot.
+- **Upstream:** yes for `linkedSessions.read` and `host.messagesOf` (general for any team workflow).
+
+### #5 Thread states and batched reports (`1a7021ab`)
+
+- **What:** thread states (waiting, failed, working, review, idle, resolved), `project_thread status`, threads grouped by state. Core `linkedSessions.batchReports` holds run-end reports for a lead that is not working, so reports that end close together arrive at once (`PI_TALARIA_REPORT_BATCH_MS`, 15 s for coordinators).
+- **Why:** the person sees what waits on them first; fewer coordinator turns.
+- **Files:** `talaria-projects.ts` (+ browser part), `host.ts`, `linked-sessions.ts`, `http/extension-routes.ts` (`busy`, `failed` in web sessions).
+- **Kind:** Extension (C6) plus a core extension point (C7).
+- **Sync:** `linked-sessions.ts`.
+- **Upstream:** yes for `batchReports` and `busy`/`failed` in `request.sessions()`.
+
+### #6 Hand a topic from PiP to a project (`a797df08`)
+
+- **What:** PiP's `projects` tool gets `handoff` and `ask`. The app copies the person's newest PiP messages word for word into one `<pip-handoff>` message. `project_thread pip` reads PiP's side.
+- **Why:** move a topic into a project without losing context.
+- **Files:** `talaria-projects.ts` (+ browser part), `pip.ts`, `host.ts`, `session-messages.ts`, `entry-presentation.ts` (folds the handoff to one line).
+- **Kind:** Extension (C6); the PiP fence rule is Core (C4).
+- **Sync:** `pip.ts`.
+- **Upstream:** no.
+
+### #7 Two-level memory files and history search (`4e51dfb8`)
+
+- **What:** `memory_files` (the person's in `~/pip/home/memory/`, each project's in its `memory/`), a `MEMORY.md` index in every prompt, and `search_history` (full-text search over past sessions).
+- **Why:** memory as in Claude Projects; it replaced upstream's lesson memory (#20).
+- **Files:** `src/server/talaria-memory.ts` (new), `talaria-projects.ts`, `pip.ts`, `pip-compact.ts`, `commands.ts`, `inbox.ts`.
+- **Kind:** Extension for the tools (C6); `talaria-memory.ts` is a helper the module imports (it breaks C14).
+- **Sync:** `pip.ts`, `pip-compact.ts`, `commands.ts`.
+- **Upstream:** maybe, as a drop-in. It needs `talaria-memory.ts` behind `host` first (C14).
+
+### #8 Projects UI (`7f185c91`)
+
+- **What:** `pocket.sidebar({ id, title, component })` (a module's section at the top of the session list), the project panel, project chips and a "Project sessions" filter, the lead's title in a thread's head, PiP as a Board by default, and session cards under PiP's answers (`web/session-cards.js`, new). `pocket.pip.open()`.
+- **Why:** see projects and their threads at a glance.
+- **Files:** `talaria-projects/index.js`, `types/pocket.d.ts`, `web/extension-ui.js`, `web/session-cards.js`, `web/sessions.js`, `web/pip.js`, `web/transcript.js`, `web/theme.js`, `web/sheets/appearance.js`.
+- **Kind:** Extension (C6) on new core points (C5, C7).
+- **Sync:** `web/extension-ui.js`, `web/sessions.js`, `types/pocket.d.ts`.
+- **Upstream:** yes for `pocket.sidebar`.
+
+### #9 Handoff scenario tests (`eaa0e4fb`)
+
+- **What / Why:** fixed tests for PiP handoffs (`test/talaria-handoff-scenarios.test.ts`).
+- **Kind:** tests only. **Sync:** none. **Upstream:** no.
+
+### #11 Threads can start Agent Teams helpers (`d6f30b7e`)
+
+- **What:** `linkedSessions.start` takes `thread: true` (`SessionMeta.thread`); a thread may lead helpers. A session's spend limit covers every session linked under it, at any depth (`chainOf()`).
+- **Why:** a thread can split its own task.
+- **Files:** `linked-sessions.ts` (`#mayLead()`), `spend.ts`, `host.ts`, `docs.ts` (an optional field), `app.ts`, `talaria-projects.ts`.
+- **Kind:** Core, C1 and C3 (who may start sessions, spend); the use is in the extension.
+- **Sync:** `linked-sessions.ts`, `spend.ts`.
+- **Upstream:** maybe (nested teams under one budget is general; `thread` needs a general name).
+
+### #15 Threads in a side dock (`4caf0aa9`)
+
+- **What:** the side dock with tabs (`web/side-dock.js`, new): Threads, Files, Changes, Browser. A thread opens in a frame of the app (`/s/<id>?frame=thread`, `web/frame.js`, new). `PanelSpec.tab()`, `pocket.archiveConversation()`.
+- **Why:** open a thread beside its coordinator, as Claude's projects do.
+- **Files:** `web/side-dock.js`, `web/frame.js`, `web/app.js`, `web/extension-ui.js`, `web/files-panel.js`, `web/browser-panel.js`, `web/composer.js`, `types/pocket.d.ts`, `talaria-projects/index.js`.
+- **Kind:** Core (C5, layout every panel shares) plus the extension's tab.
+- **Sync:** `web/app.js` layout is a hot spot.
+- **Upstream:** yes for `PanelSpec.tab()` and `archiveConversation`; maybe for the dock.
+
+### #38 Versions → Develop (`f2a75c55`)
+
+- **What:** a "Develop pi-talaria" project, made once, on the owner's GitHub copy (the release source, or a fork made with `gh repo fork`); the coordinator's `project_repo` tool.
+- **Why:** develop pi-talaria from inside itself.
+- **Files:** `src/server/talaria-develop.ts` (new), `talaria-projects.ts`, `web/sheets/versions.js`.
+- **Kind:** Extension (C6); `talaria-develop.ts` is a helper module.
+- **Sync:** none outside fork files.
+- **Upstream:** no.
+
+### #39 A git worktree for each thread (`ed42e226`)
+
+- **What:** a thread in a git folder works in its own worktree and branch (`pocket/<title>-<id>`, under `<data>/worktrees/`); resolve removes them only when the branch is merged. `"worktrees": false` in `project.json` turns it off.
+- **Why:** threads that change code at the same time overwrote each other.
+- **Files:** `talaria-projects.ts`, `host.ts` (`worktree` on `linkedSessions.start`, `tidy` on `archive`), `linked-sessions.ts`, `worktrees.ts`.
+- **Kind:** Core extension point (C5, reuses session worktrees) plus the extension.
+- **Sync:** `worktrees.ts`, `linked-sessions.ts`.
+- **Upstream:** yes for `worktree` and `tidy` on linked sessions.
+
+### #40 A thread's state follows its PR (`bbbbcfa7`)
+
+- **What:** a thread that watches its PR shows pr-open with its checks; a merge resolves it; a close shows pr-closed. `Watches.onEnded` is a new in-process listener.
+- **Why:** the person sees PR state without opening each thread.
+- **Files:** `talaria-projects.ts` (+ browser part), `watches.ts`, `host.ts`.
+- **Kind:** Extension (C6) on a small core point (C7).
+- **Sync:** `watches.ts`.
+- **Upstream:** yes for `Watches.onEnded` on `host.watches`.
+
+### #41 Per-project models (`fac57157`)
+
+- **What:** Project settings: the coordinator's model and thinking level, and the default for new threads (`models` in `project.json`); `project_thread start` takes `model` and `thinking`. `host.configureSession`, `availableModels`, and `ownerModel` (owner-chosen models skip the subagent list).
+- **Why:** run the coordinator and threads on different models.
+- **Files:** `src/server/talaria-project-models.ts` (new), `talaria-projects.ts` (+ browser part), `app.ts`, `commands.ts`, `extension-request.ts`, `host.ts`, `http/extension-routes.ts`, `linked-sessions.ts`.
+- **Kind:** Core, C3 (model choice); the settings are in the extension.
+- **Sync:** `linked-sessions.ts`, `commands.ts`. `ownerModel` changes the "only people choose models" rule: review it on each sync.
+- **Upstream:** maybe (`configureSession` is general; `ownerModel` needs upstream's view on C3).
+
+### #42 Open in full view as an icon (`249aa485`)
+
+- **What / Why:** the thread head's Open in full view is an icon beside Done.
+- **Files:** `talaria-projects/index.js`, `talaria-projects/style.css`.
+- **Kind:** Extension, C6. **Sync:** none. **Upstream:** no.
+
+### #43 Project settings redesign; the app's own select chevron (`ceeb3c91`)
+
+- **What:** a section per role in Project settings. Every single-line `select` draws the app's chevron, 12px in.
+- **Why:** the browser's own arrow sat on the border.
+- **Files:** `talaria-projects/index.js`, `talaria-projects/style.css`, `web/style.css`.
+- **Kind:** Extension (C6) plus a core CSS fix.
+- **Sync:** `web/style.css` (the `select` rule).
+- **Upstream:** yes for the `select` chevron.
+
+### #46 Linked sessions where they happen (`a78b1e95`)
+
+- **What:** a `project_thread` or `team` call that starts or messages a session shows as a card with a live status pill; the top bar has one list of linked sessions (the "Linked session: …" rows above the transcript are gone). `pocket.sessionStatus({ id, status(session) })` and `session(args, result)` on `pocket.toolCall`.
+- **Why:** see links in their place, as in Claude Code Projects.
+- **Files:** `web/linked-sessions.js`, `web/transcript.js`, `web/turns.js`, `web/extension-ui.js`, `web/sheets.js`, `web/app.js`, `types/pocket.d.ts`, `agent-teams.js`, `talaria-projects/index.js`, `docs-site/src/reference-check.mjs`.
+- **Kind:** Core extension points (C5, C7) with both modules as users (C15).
+- **Sync:** `web/transcript.js`, `web/turns.js`.
+- **Upstream:** yes for `pocket.sessionStatus` and `toolCall.session`.
+
+### #47 Back goes to the page before (`b9c7c8bd`)
+
+- **What:** a framed thread writes no history; the Threads panel's thread is a back step; the top bar's back follows history. `pocket.useBack(open, close)`.
+- **Why:** Safari's swipe back went to the session list.
+- **Files:** `web/back.js`, `web/app.js`, `web/extension-ui.js`, `types/pocket.d.ts`, `talaria-projects/index.js`.
+- **Kind:** Core (C5) plus the extension's use.
+- **Sync:** `web/back.js` is upstream's; check its tests on each sync.
+- **Upstream:** yes for `pocket.useBack` and the framed-history fix.
+
+### #50 A thread's card opens it in the Threads panel (`42425413`)
+
+- **What:** in a coordinator, a thread's card (**Open**, or its head) opens the thread in the Threads panel, not in full view; on a phone, back from it goes to the coordinator. `open(session)` on `pocket.sessionStatus` lets a module open a session in a place of its own.
+- **Why:** the coordinator stays in view while a thread is read.
+- **Files:** `web/linked-sessions.js`, `web/transcript.js`, `web/extension-ui.js`, `web/style.css`, `types/pocket.d.ts`, `talaria-projects/index.js`, `docs/extensions/reference/pocket.md`, `docs/extensions/tool-calls.md`, `docs/extensions/browser-modules.md`.
+- **Kind:** Core extension point (C7) with Projects as its user (C15).
+- **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
+- **Upstream:** yes for `sessionStatus.open`, with #46.
+
+## Small additions
+
+### #12 Pi's reactions (`d43c215c`)
+
+- **What:** the built-in `react` module (`react` tool): Pi puts an emoji on the person's newest message, and takes it off.
+- **Why:** a quick sign that Pi saw the message, as in Claude Projects.
+- **Files:** `src/server/extensions/react.ts` (new), `reload.ts`, `room.ts`, `docs.ts` (comment), `plan.ts`, `web/transcript.js`, `web/store.js`, `web/style.css`.
+- **Kind:** Extension, C6. It writes core's `ReactionsDoc` as `pi`.
+- **Sync:** `reload.ts`, `room.ts`.
+- **Upstream:** maybe.
+
+## Single-user and one look (removals)
+
+These PRs remove upstream features that a single-user install does not need. They are the biggest source of sync conflicts: upstream keeps changing these files.
+
+| PR  | Commit     | What went                                                                                                                                                                       | Main files removed                                                                                                                                                            |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #10 | `55c45146` | Multiplayer: side chat, reactions by people, pins, shared notes, typing, presence, take turns, People panel, avatars, Ask someone. Kept: Sign in another device, notifications. | `avatars.ts`, `collab.ts` (part), `extensions/ask-someone*`, `web/chat.js`, `web/notes-drafts.js`, `web/avatar.js`                                                            |
+| #13 | `66a9563a` | Themes, Omarchy palettes, tiling, density and width, the rail, session tabs, slot layouts, the extension gallery, self-updates. One look after Claude Code.                     | `themes*`, `http/theme-routes.ts`, `omarchy.ts`, `gallery.ts`, `gallery/*`, `extensions/gallery.ts`, `updates.ts`, `extensions/updates.ts`, `npm-install.ts`, `npm-update.ts` |
+| #14 | `e85b2970` | The sidebar's rail and session tabs; the sidebar is one column after Claude's desktop app.                                                                                      | `web/session-tabs.js`, `web/tab-order.js`                                                                                                                                     |
+| #16 | `59272471` | Peek tiles and the places tile wall; Subagents folds into Running now (`web/board-tabs.js`, `web/on-screen.js`, new).                                                           | `web/peeks.js`                                                                                                                                                                |
+| #17 | `7cf9d29c` | Lancet Guard and `CoreSecrets.blocked`. Approvals from hooks stay.                                                                                                              | `lancet.ts`, `extensions/guard.ts`                                                                                                                                            |
+| #18 | `1d3c104f` | The Session tags module. The session list's extension points stay.                                                                                                              | `extensions/session-tags*`                                                                                                                                                    |
+| #19 | `1d85b26f` | Per-session Instructions for Pi. Stored instructions stay on old sessions.                                                                                                      | routes and sheet                                                                                                                                                              |
+| #20 | `b7eeb17b` | Lesson memory (`memory` tool, `pocket.memory`). `memory_files` (#7) replaces it.                                                                                                | `memory.ts`, `extensions/memory.ts`, `collab.ts`                                                                                                                              |
+| #21 | `9ec30910` | Continue a Pi session.                                                                                                                                                          | `pi-sessions.ts`, `web/sheets/pi-sessions.js`                                                                                                                                 |
+
+- **Kind:** Removal. Each removed module was optional (C6), so a single-user fork can drop it.
+- **Sync:** when upstream changes a removed file, the merge shows a modify/delete conflict: keep the deletion (`git rm`). When upstream changes code that calls into a removed part (`app.ts`, `commands.ts`, `http/api.ts`, `room.ts`, `web/store.js`, `web/style.css`, `web/sheets/menu.js`, `web/launcher.js`), take upstream's change and drop the calls again. A new upstream feature built on a removed part (themes, the gallery, chat) needs a decision.
+- **Upstream:** no.
+- **Not removed:** `src/server/update-state.ts` and `src/server/extensions/updates/` (`index.js`, `style.css`) are still in the tree. The launcher still reads `update-state.ts` to undo an old self-update. The `updates/` folder has no server module now; it can go in a later cleanup.
+
+## Layout and look
+
+| PR  | Commit     | What                                                                                                  | Files                                                            | Kind                | Upstream                   |
+| --- | ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------- | -------------------------- |
+| #22 | `5a7ecc8f` | Separated cards (tiled windows with 8px gaps) as the fixed look                                       | `web/style.css`, `web/theme.js`, `web/index.html`, `launcher.js` | Core (presentation) | no                         |
+| #23 | `45609698` | No accent ring on the focused card                                                                    | `web/style.css`                                                  | Core (presentation) | no                         |
+| #24 | `2aedf9e3` | The sidebar's places act as tabs; one highlighted at a time                                           | `web/sessions.js`, `web/extension-ui.js`                         | Core                | maybe                      |
+| #31 | `4182e248` | The app menu opens from the sidebar's foot; the top bar's ⋯ is the session's; docs say "App menu → …" | `web/sheets/menu.js`, `web/sessions.js`, many docs               | Core                | no                         |
+| #32 | `95638833` | Home page: no top-right ⋯                                                                             | `web/home.js`, `web/style.css`                                   | Core                | no                         |
+| #33 | `04f0a598` | The title no longer opens the session menu                                                            | `web/app.js`                                                     | Core                | no                         |
+| #34 | `1e6bb4f3` | Drag-resize the side dock: one shared width (`web/dock-edge.js`, new)                                 | `web/dock-edge.js`, `web/files-panel.js`, `web/browser-panel.js` | Core (C5)           | maybe                      |
+| #35 | `e9ebe446` | Resize handles in the gap between cards (`.gutter`)                                                   | `web/app.js`, `web/style.css`                                    | Core                | no                         |
+| #36 | `06311a5d` | A tab change in the dock does not replay the pop-in                                                   | `web/app.js`, `web/style.css`                                    | Core                | no                         |
+| #37 | `bd943480` | One Side panel button (`core:dock`); no Design button; `PanelSpec.topbar: false`                      | `web/side-dock.js`, `web/extension-ui.js`, `types/pocket.d.ts`   | Core (C5)           | yes for `PanelSpec.topbar` |
+| #45 | `61462d70` | Phones: one ground color, `.status-cover`, the keyboard (`web/keyboard.js`, new), the bottom gap      | `web/style.css`, `web/index.html`, `web/keyboard.js`, manifest   | Core                | yes (iOS fixes)            |
+| #48 | `5c083483` | Phones: a smaller gap under the status line                                                           | `web/style.css`, `web/index.html`                                | Core                | maybe                      |
+
+- **Why:** the owner wants the look of Claude Code's desktop app, on a phone too.
+- **Sync:** `web/style.css` changed in about 4,800 lines and is the worst hot spot. Take upstream's rules for features the fork keeps, and keep the fork's layout rules (`.window` cards, `.gutter`, `dock-steady`, the phone rules under 960px).
+
+## Self-development (release slots, sandbox, dev instances)
+
+| PR  | Commit     | What                                                                                                                                                                | Files                                                                                                                                      |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| #25 | `8b0b6c8d` | Release slots: read-only copies of a commit in `<data>/releases/slots/<id>/`; `pi-pocket versions`, `rollback`, `release install`. `PI_TALARIA_NO_SLOT=1` opts out. | `src/launcher/boot.ts`, `data-dir.ts`, `releases-cli.ts` (new), `src/server/releases.ts` (new), `bin/pi-pocket.js`, `src/launcher/main.ts` |
+| #26 | `b3f76d2d` | Update from the app, on trial, with a database copy and automatic rollback                                                                                          | `src/server/release-manager.ts` (new), `releases.ts`, `main.ts`, `http/api.ts`                                                             |
+| #27 | `2f41867e` | The Versions sheet                                                                                                                                                  | `web/sheets/versions.js` (new), `web/sheets/menu.js`, `web/launcher.js`                                                                    |
+| #28 | `480fb877` | Sandbox mode: `--sandbox` on a copy of the data reaches nothing outside (`PI_TALARIA_SANDBOX`)                                                                      | `src/server/sandbox.ts` (new), `app.ts`, `background.ts`, `processes.ts`, `main.ts`                                                        |
+| #29 | `4fec7599` | Dev instances: the `dev_instance` tool and `/api/dev`                                                                                                               | `src/server/dev-instances.ts`, `extensions/dev-instances.ts` (new), `host.ts`, `releases.ts`, `reload.ts`                                  |
+| #30 | `3b81e046` | Data versions: `DATA_VERSION` and `READABLE_FROM`, `preflight`; the expand and contract rule in AGENTS.md                                                           | `src/server/data-version.ts` (new), `releases.ts`, `release-manager.ts`, `main.ts`                                                         |
+
+- **Why:** upstream's self-update (removed in #13) ran on the live checkout. Slots let the owner try a change on a copy, switch on trial, and go back.
+- **Kind:** Core, C2 (the rules for how data lasts) and C1 (owner-only routes). The `dev_instance` tool is an extension (C6).
+- **Sync:** mostly new files, so few conflicts. Watch `bin/pi-pocket.js`, `src/launcher/main.ts`, `src/server/main.ts`, and the `PI_POCKET_*` options there.
+- **Upstream:** maybe. Slots, `preflight`, and data versions are general; the names (`PI_TALARIA_*`, "pi-talaria" in words) must change first.
+
+## How to sync upstream
+
+The `upstream` remote is fetch-only. Never push to it.
+
+1. **Set up once.**
+
+    ```sh
+    git remote add upstream https://github.com/TannerMidd/pi-pocket.git
+    git remote set-url --push upstream DISABLED
+    ```
+
+2. **See what is new.**
+
+    ```sh
+    git fetch upstream
+    git log --oneline $(git merge-base origin/main upstream/main)..upstream/main
+    ```
+
+3. **Merge on a branch, not on `main`.** Use a merge, not a rebase: the fork's 47 PRs stay as they are, and the next merge-base moves forward.
+
+    ```sh
+    git switch -c sync/upstream-$(date +%F) origin/main
+    git merge upstream/main
+    ```
+
+4. **Resolve conflicts with this file.**
+    - A removed file that upstream changed: keep it removed (`git rm <file>`), unless the owner wants the feature back. Read the upstream change: a security fix in a removed file can apply to fork code too.
+    - Hot spots: `src/server/linked-sessions.ts`, `src/server/host.ts`, `src/server/app.ts`, `src/server/pip.ts`, `src/server/commands.ts`, `src/server/reload.ts` (module order), `types/pocket.d.ts`, `web/extension-ui.js`, `web/app.js`, `web/transcript.js`, `web/sessions.js`, `web/style.css`. Keep both sides: upstream's fix and the fork's extension point.
+    - `src/server/data-version.ts`: if upstream adds its own data version, keep the higher numbers and read both release notes. Never lower either value.
+    - `package.json`: take upstream's dependency versions; keep the name `pi-pocket`.
+    - Docs: take upstream's text, then put the fork's entries back (Projects, Versions, dev instances) and take out removed features again.
+5. **Check.**
+
+    ```sh
+    npm install
+    npm run check && npm run lint && npm test
+    ```
+
+    Some tests fail on `main` on this machine too (`prompt-budget`, `subagent-stalls`, `watch-tree`). Compare with `main`, not with zero.
+
+6. **Try it.** Run the branch as a dev instance (`dev_instance start`) and use Projects, the side dock, and a phone width.
+7. **Open one PR** against `pd90506/pi-talaria` named "Sync upstream to <sha>". Its description lists the upstream PRs taken and each conflict and how it was resolved. Update the fork point at the top of this file after the merge.
+
+To send a fork change upstream, make a branch from `upstream/main`, cherry-pick the core commit only (C17), rename fork names, and open the PR from a fork on GitHub, never by a push to `upstream`.
