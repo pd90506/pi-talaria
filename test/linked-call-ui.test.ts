@@ -175,5 +175,17 @@ test(
             `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
             "the linked session from Open",
         );
+
+        // A tap on the card's head, beside Open, does what Open does.
+        await page.navigate(`${base}/s/${source}`);
+        await see(
+            `return JSON.stringify(document.querySelector(".linked-call .linked-head.tappable .linked-name") !== null)`,
+            "the card's head",
+        );
+        await page.click({ selector: ".linked-call .linked-head .linked-name" });
+        await see(
+            `return JSON.stringify(location.pathname === "/s/${String(started.id)}")`,
+            "the linked session from the card's head",
+        );
     },
 );

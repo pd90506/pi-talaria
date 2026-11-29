@@ -14,6 +14,8 @@ import { ThreadReports } from "../src/server/extensions/talaria-projects.ts";
 import { createHandler } from "../src/server/http.ts";
 
 process.env.PI_TALARIA_PIP_DIR = join(root, "pip");
+// Threads' reports reach their quiet coordinator at once: the cards of their threads show there.
+process.env.PI_TALARIA_REPORT_BATCH_MS = "100";
 
 const chromium = findBrowser();
 const real = {
@@ -262,6 +264,121 @@ test(
         } finally {
             await page.setViewport(PHONE);
         }
+    },
+);
+
+test(
+    "A thread's card in its coordinator opens the thread in the Threads panel, beside it or over it on a phone",
+    real,
+    async () => {
+        const coordinator = app
+            .sessions()
+            .filter((each) => each.cwd === join(root, "pip", "projects", "phone-app"))
+            .sort((a, b) => Number(a.id) - Number(b.id))[0]!;
+        const path = () => inPage<string>(`return JSON.stringify(location.pathname)`);
+        const shown = () =>
+            inPage<string>(
+                `return JSON.stringify(document.querySelector(".talaria-thread-view .talaria-thread-name")?.textContent.trim() ?? "")`,
+            );
+
+        // The card of a thread's report, by the thread's name; `part` is what to tap on it. With `finger`, a real tap:
+        // history takes the panel's back steps only once the page has had one.
+        const tap = async (name: string, part: string, finger = false) => {
+            const row = await inPage<string>(`
+                const card = [...document.querySelectorAll(".linked-message")].find((each) => each.querySelector(".linked-name")?.textContent.trim() === ${JSON.stringify(name)});
+                return JSON.stringify(card.closest(".user-row").id);
+            `);
+
+            if (finger) {
+                await page.click({ selector: `#${row} ${part}` });
+            } else {
+                await inPage(`document.querySelector("#${row} ${part}").click(); return "null"`);
+            }
+        };
+
+        const cards = () =>
+            until(
+                async () =>
+                    (
+                        await inPage<string[]>(
+                            `return JSON.stringify([...document.querySelectorAll(".linked-message .linked-open")].map((each) => each.closest(".linked-message").querySelector(".linked-name").textContent.trim()))`,
+                        )
+                    ).filter((name) => name === "Write the notes" || name === "Count the files")
+                        .length >= 2,
+                "the threads' cards",
+            );
+
+        await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
+
+        try {
+            await page.navigate(`${base}/s/${coordinator.id}`);
+            await cards();
+            await tap("Write the notes", ".linked-open");
+            // The thread opens in the panel beside the coordinator, which stays in the middle.
+            await until(
+                async () => (await shown()) === "Write the notes",
+                "the thread in the panel",
+            );
+            assert.equal(await path(), `/s/${coordinator.id}`);
+            assert.equal(await has(".talaria-thread-view .talaria-thread-frame"), true);
+
+            // Another thread's card takes its place there.
+            await tap("Count the files", ".linked-open");
+            await until(async () => (await shown()) === "Count the files", "the other thread");
+            assert.equal(await path(), `/s/${coordinator.id}`);
+
+            if (process.env.PI_TALARIA_SHOTS !== undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 800));
+                const shot = await page.screenshot({});
+
+                writeFileSync(
+                    join(process.env.PI_TALARIA_SHOTS, "card-beside.jpg"),
+                    shot.data,
+                    "base64",
+                );
+            }
+
+            // Closed, the panel opens again on the thread whose card was tapped.
+            await inPage(`(await import("/extension-ui.js")).closeExtPanel(); return "null"`);
+            await until(async () => !(await has(".talaria-thread-view")), "the panel closed");
+            await tap("Write the notes", ".linked-open");
+            await until(async () => (await shown()) === "Write the notes", "the panel open again");
+            await inPage(`(await import("/extension-ui.js")).closeExtPanel(); return "null"`);
+        } finally {
+            await page.setViewport(PHONE);
+        }
+
+        // On a phone the panel covers the coordinator; back goes to the coordinator, not to the list of threads.
+        await page.navigate(`${base}/s/${coordinator.id}`);
+        await cards();
+        await tap("Write the notes", ".linked-open", true);
+        await until(
+            async () => (await shown()) === "Write the notes",
+            "the thread over the coordinator",
+        );
+        assert.equal(await path(), `/s/${coordinator.id}`);
+        assert.equal(
+            await inPage<boolean>(
+                `return JSON.stringify(document.querySelector(".ext-panel").getBoundingClientRect().width >= window.innerWidth - 1)`,
+            ),
+            true,
+            "the panel covers the phone's screen",
+        );
+
+        if (process.env.PI_TALARIA_SHOTS !== undefined) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            const shot = await page.screenshot({});
+
+            writeFileSync(
+                join(process.env.PI_TALARIA_SHOTS, "card-phone.jpg"),
+                shot.data,
+                "base64",
+            );
+        }
+
+        await inPage(`history.back(); return "null"`);
+        await until(async () => !(await has(".ext-panel")), "back to the coordinator");
+        assert.equal(await path(), `/s/${coordinator.id}`);
     },
 );
 

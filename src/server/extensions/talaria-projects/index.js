@@ -12,6 +12,9 @@ const GEAR_PATH =
 const PROJECTS_PATH =
     "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z M8 10v4 M12 10v2 M16 10v6";
 
+/** Where the app docks panels beside the conversation, as `web/store.js` says; narrower, a panel covers the screen. */
+const BESIDE = "(min-width: 1100px)";
+
 /** Thread groups in the order they need the person: what waits on them first. Resolved ones fold away. */
 const GROUPS = [
     ["waiting", "Waiting on you"],
@@ -666,11 +669,20 @@ export default function setup(pocket) {
         const shown = helper ?? thread;
         const helpers = thread.helpers ?? [];
         const back = () => view(helper ? { thread: thread.id } : null);
+        // Opened from its card in the coordinator's transcript, on a phone, where the panel covers the screen: back goes
+        // to the coordinator, where the card was, not to the list of threads first.
+        const toCard = viewing?.fromCard === true && !matchMedia(BESIDE).matches;
 
         // The browser's back (Safari's swipe, the back button) does what the head's Back does: to the threads, not
         // past the panel; from a helper, to its thread first. An older app has no `useBack`.
         if (typeof pocket.useBack === "function") {
-            pocket.useBack(true, () => view(null));
+            pocket.useBack(true, () => {
+                view(null);
+
+                if (toCard) {
+                    pocket.closePanel();
+                }
+            });
             pocket.useBack(Boolean(helper), () => view({ thread: thread.id }));
         }
 
@@ -1113,9 +1125,35 @@ export default function setup(pocket) {
         };
     }
 
+    /**
+     * A thread's card in its coordinator's transcript (Open, or its head) opens the thread in the Threads panel, beside
+     * the coordinator where there is room, else over it; full view is a button in the panel. Anything else, or from
+     * anywhere else, opens as before.
+     */
+    function openOf(session) {
+        const project = projectOf(latest, session.id);
+
+        if (
+            project === undefined ||
+            project.coordinator !== pocket.conversationId() ||
+            !project.threads.some((each) => each.id === session.id)
+        ) {
+            return false;
+        }
+
+        view({ thread: session.id, fromCard: true });
+        pocket.openPanel("project");
+
+        return true;
+    }
+
     const status =
         typeof pocket.sessionStatus === "function"
-            ? pocket.sessionStatus({ id: "threads", status: statusOf })
+            ? pocket.sessionStatus({
+                  id: "threads",
+                  status: statusOf,
+                  ...(typeof pocket.panel === "function" ? { open: openOf } : {}),
+              })
             : null;
 
     // How the coordinator's calls show: one that starts or messages a thread is a card of that thread, in its place.
@@ -1208,7 +1246,7 @@ export default function setup(pocket) {
         const opened = new Set();
 
         pocket.onConversation((id) => {
-            if (id === null || opened.has(id) || !matchMedia("(min-width: 1100px)").matches) {
+            if (id === null || opened.has(id) || !matchMedia(BESIDE).matches) {
                 return;
             }
 

@@ -2002,6 +2002,17 @@ kbd {
     border-bottom: 0;
 }
 
+/* Its head opens the session, as Open does. */
+.linked-call > .linked-head.tappable {
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .linked-call > .linked-head.tappable:hover {
+        background: var(--card-2);
+    }
+}
+
 .linked-call-step {
     border-top: 1px solid var(--hair);
     padding: 0 calc(4px * var(--space-x));
