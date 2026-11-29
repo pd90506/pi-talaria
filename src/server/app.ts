@@ -464,6 +464,11 @@ export class PocketApp {
         { token: symbol; provider: WorkspaceProvider }[]
     >();
     readonly #busy = new Set<ConversationId>();
+    /**
+     * A sandbox's conversations whose caught run `quietCopy` stopped: that run's end is not an event (`run.ended`), so no
+     * extension acts on it (a lead told that its linked session stopped would send the work again).
+     */
+    #quieted = new Set<ConversationId>();
     /** When each conversation's last run ended, since this server started: peek tiles show sessions done since a look. */
     readonly #endedAt = new Map<ConversationId, number>();
     /**
@@ -1072,7 +1077,10 @@ export class PocketApp {
 
         // A sandbox's copy caught the real server's work under way: it stops here, before anything runs.
         if (this.sandbox !== undefined) {
-            const stopped = await quietCopy(this.harness, context);
+            const { stopped, conversations } = await quietCopy(this.harness, context);
+
+            // Only a run counts: its end is the one not to act on.
+            this.#quieted = new Set([...conversations].filter((id) => this.#busy.has(id)));
 
             if (stopped > 0) {
                 this.#log(
@@ -1322,8 +1330,11 @@ export class PocketApp {
                 const outcome =
                     failure !== undefined ? "failed" : abortedNow.has(id) ? "aborted" : "done";
 
+                // A sandbox's stop of a run the copy caught is no end to act on.
+                const quieted = !busy && this.#quieted.delete(id);
+
                 // For extensions (`host.on`): PiP's runs are its person's alone.
-                if (this.#sessions[String(session)]?.pip === undefined) {
+                if (this.#sessions[String(session)]?.pip === undefined && !quieted) {
                     this.events.emit(busy ? "run.started" : "run.ended", {
                         conversationId: Number(id),
                         session,
@@ -1356,7 +1367,11 @@ export class PocketApp {
                     this.spend.runEnded(id);
                     // No request follows the last tool call of a run that ended or was stopped (PiP's runs too).
                     this.cacheKeeper.runEnded(Number(id));
-                    this.pipCompaction.runEnded(id);
+
+                    // PiP compacts itself after a run of its own, not after a stop of one the copy caught.
+                    if (!quieted) {
+                        this.pipCompaction.runEnded(id);
+                    }
 
                     if (this.#sessions[String(id)] !== undefined) {
                         this.#endedAt.set(id, Date.now());
