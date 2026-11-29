@@ -7,6 +7,7 @@ import type { Context } from "@earendil-works/chord/context";
 import {
     type Conversation,
     type ConversationId,
+    type DocumentReader,
     InboxDoc,
     LiveDoc,
     type InputSubmissionDraft,
@@ -26,14 +27,31 @@ export type Turn = {
     readonly at: number;
     /** The newest time of a message, an answer, or a tool result among the conversation's last 32 entries. */
     readonly previousActivityAt?: number;
+    /**
+     * This annotator's notes that the model still reads (in the active context: from the newest compaction or reset
+     * on), oldest first, as stored. Empty on a session's first message and after a reset; after a compaction, only those in the messages it kept. An annotator
+     * compares with them to note only what changed.
+     */
+    readonly previousNotes: readonly string[];
+    /** Committed document reads, with {@link Turn.context}. */
+    readonly snapshot: DocumentReader["snapshot"];
+    /** The message's context, for `snapshot`. */
+    readonly context: Context;
     readonly signal: AbortSignal;
 };
+
+/** What the caller gives of a turn: the rest is read here. */
+type TurnInput = Omit<
+    Turn,
+    "signal" | "previousActivityAt" | "previousNotes" | "conversationId" | "snapshot" | "context"
+>;
 
 export type TurnAnnotator = (turn: Turn) => string | undefined | Promise<string | undefined>;
 
 /** For all annotators together: the message goes without the late ones. */
 const ANNOTATE_TIMEOUT_MS = 2000;
-const NOTE_MAX = 4000;
+/** Room for a project's memory index (up to 25,000 bytes) and its thread list. */
+const NOTE_MAX = 32_000;
 
 const NAME = /^[A-Za-z0-9][\w.:-]{0,59}$/;
 
@@ -78,7 +96,7 @@ export class TurnNotes {
     async submit(
         conversation: Conversation,
         draft: InputSubmissionDraft & { requestId: string },
-        turn: Omit<Turn, "signal" | "previousActivityAt" | "conversationId">,
+        turn: TurnInput,
         context: Context,
     ): Promise<SubmissionId | undefined> {
         if (this.#annotators.length === 0) {
@@ -144,18 +162,25 @@ export class TurnNotes {
     /** One that throws, is late, or is too long gives none. */
     async #notes(
         conversation: Conversation,
-        turn: Omit<Turn, "signal" | "previousActivityAt" | "conversationId">,
+        turn: TurnInput,
         context: Context,
     ): Promise<TurnNoteData[]> {
         const id = conversation.id;
         const previousActivityAt = await lastActivity(conversation, context);
+        const previous = await activeNotes(conversation, context);
+        const harness = this.#app.harness;
+        const snapshot = harness.snapshot.bind(harness);
         const controller = new AbortController();
-        const given: Turn = Object.freeze({
-            ...turn,
-            conversationId: Number(id),
-            ...(previousActivityAt === undefined ? {} : { previousActivityAt }),
-            signal: controller.signal,
-        });
+        const given = (name: string): Turn =>
+            Object.freeze({
+                ...turn,
+                conversationId: Number(id),
+                ...(previousActivityAt === undefined ? {} : { previousActivityAt }),
+                previousNotes: Object.freeze([...(previous.get(name) ?? [])]),
+                snapshot: snapshot as DocumentReader["snapshot"],
+                context,
+                signal: controller.signal,
+            });
         const annotators = [...this.#annotators];
         let timer: ReturnType<typeof setTimeout> | undefined;
         const late = new Promise<typeof LATE>((resolve) => {
@@ -168,7 +193,7 @@ export class TurnNotes {
             annotators.map(async ({ name, annotate }) => {
                 try {
                     const text = await Promise.race([
-                        Promise.resolve().then(() => annotate(given)),
+                        Promise.resolve().then(() => annotate(given(name))),
                         late,
                     ]);
 
@@ -218,6 +243,26 @@ export class TurnNotes {
 /** The source comes before the text, so a note that looks like a person or another source still shows its source. */
 export function modelText(note: TurnNoteData): string {
     return `Note from extension ${note.source}:\n${note.text}`;
+}
+
+/** Each source's notes in the active context (from the newest compaction or reset on), oldest first, by source. */
+async function activeNotes(
+    conversation: Conversation,
+    context: Context,
+): Promise<Map<string, string[]>> {
+    const found = new Map<string, string[]>();
+
+    for (const entry of (await conversation.context(context)).entries) {
+        if (entry.kind === TURN_NOTE_ENTRY) {
+            const data = entry.data as Partial<TurnNoteData> | undefined;
+
+            if (typeof data?.source === "string" && typeof data.text === "string") {
+                found.set(data.source, [...(found.get(data.source) ?? []), data.text]);
+            }
+        }
+    }
+
+    return found;
 }
 
 /** Among the conversation's last 32 entries, a reset's or not. */

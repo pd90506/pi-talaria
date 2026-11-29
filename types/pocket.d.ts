@@ -798,6 +798,24 @@ export interface Turn {
      */
     readonly previousActivityAt?: number;
     /**
+     * This annotator's notes that the model still reads (from the newest compaction or reset on), oldest first. Empty on a session's first message and after a reset; after a compaction, only those in the messages it kept.
+     * @since 0.31.0
+     * @experimental
+     */
+    readonly previousNotes: readonly string[];
+    /**
+     * Reads a document: `turn.snapshot(Doc, turn.context)`.
+     * @since 0.31.0
+     * @experimental
+     */
+    readonly snapshot: DocumentReader["snapshot"];
+    /**
+     * The message's context, for `snapshot`.
+     * @since 0.31.0
+     * @experimental
+     */
+    readonly context: Context;
+    /**
      * Aborts when the time for annotators ends (2 seconds).
      * @since 0.30.0
      * @experimental
@@ -806,7 +824,7 @@ export interface Turn {
 }
 
 /**
- * Gives the text of a note for one turn, or nothing. At most 4,000 characters.
+ * Gives the text of a note for one turn, or nothing. At most 32,000 characters.
  * @since 0.30.0
  * @experimental
  */

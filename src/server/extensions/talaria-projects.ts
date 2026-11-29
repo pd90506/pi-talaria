@@ -19,6 +19,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 // Types only: at run time this module uses nothing of Pi Pocket's but the host and web.
 import type { ExtensionWeb, PocketHost, WebHandler } from "../host.ts";
+import type { Turn } from "../turn-notes.ts";
 import type { PrWatch } from "../docs.ts";
 import type { SessionMessage } from "../session-messages.ts";
 import { PROJECTS_PIP_EXTENSION } from "../pip.ts";
@@ -445,7 +446,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- The person has not read any thread. Never refer to something only a thread said (its option names, its file names, its terms) as if they know it; explain it in plain words, or leave it out.",
         "- Bring back only the decisions the person really has to make, first, before any summary of the work. Settle small things yourself or let the thread decide, and say what was decided.",
         "- Resolving: when a thread's work has ended and nothing is left for it or the person to do, resolve it (project_thread resolve) in the turn you pass its report on, and say so in a few words. Leave it open while anyone owes a next step: a review, an answer, a document the person may still want changed, a merge. When unsure, leave it open. Sending to a resolved thread reopens it.",
-        "- Thread states: working, waiting (on the person: an approval, or a question it asked), failed, pr-open (its pull request is open and watched: a failed check or a new review wakes it), pr-closed (its PR was closed without a merge: ask the person what next), review (done, for the person to look over), idle, resolved (a merged PR resolves its thread by itself). Your prompt lists open threads and flags those waiting, failed, or ready for review; project_thread list gives every state now. When asked for status, list every thread: what waits on the person first, then what is working, then what is done.",
+        "- Thread states: working, waiting (on the person: an approval, or a question it asked), failed, pr-open (its pull request is open and watched: a failed check or a new review wakes it), pr-closed (its PR was closed without a merge: ask the person what next), review (done, for the person to look over), idle, resolved (a merged PR resolves its thread by itself). Notes on your messages (from extension talaria-project) list the open threads, flag those waiting, failed, or ready for review, and say what changed since the last note; project_thread list gives every state now. When asked for status, list every thread: what waits on the person first, then what is working, then what is done.",
         "- Thread reports are messages in this conversation, so after a summary only the summary keeps them. When you need what a thread did or said and it is not here or in project memory, read that thread with project_thread read (newest first, paged); one thread at a time, only as far back as you need.",
         '- Preferences such as "propose before starting" or "at most two threads at a time" go into project memory; follow them.',
         "- Write in the language the person writes in.",
@@ -598,6 +599,44 @@ function indexBlock(level: "personal" | "project", folder: string): string {
     ].join("\n");
 }
 
+/** The project memory index a project note gave, as {@link indexBlock} wrote it; undefined when it gave none. */
+function memoryOfNote(note: string): string | undefined {
+    return /<memory level="project"[^>]*>\n[\s\S]*?\n<\/memory>/u.exec(note)?.[0];
+}
+
+/** The open threads a project note listed, one line each; undefined when it listed none. */
+function threadsOfNote(note: string): string[] | undefined {
+    const list = /<open-threads>\n([\s\S]*?)\n<\/open-threads>/u.exec(note)?.[1];
+
+    return list === undefined
+        ? undefined
+        : list.split("\n").filter((line) => line.startsWith("- "));
+}
+
+/** A thread line's address: what comes before its title or its flag. */
+const addressOf = (line: string): string => /^- (\S+)/u.exec(line)?.[1] ?? line;
+
+/** What changed between two thread lists, one line each. */
+export function threadChanges(before: readonly string[], now: readonly string[]): string[] {
+    const was = new Map(before.map((line) => [addressOf(line), line]));
+    const is = new Map(now.map((line) => [addressOf(line), line]));
+
+    return [
+        ...now.flatMap((line) => {
+            const old = was.get(addressOf(line));
+
+            return old === undefined
+                ? [`- New thread: ${line.slice(2)}`]
+                : old === line
+                  ? []
+                  : [`- Changed: ${line.slice(2)}`];
+        }),
+        ...before.flatMap((line) =>
+            is.has(addressOf(line)) ? [] : [`- No longer open (resolved): ${line.slice(2)}`],
+        ),
+    ];
+}
+
 /** How a level's memory is kept, for the agents that write it. */
 function memoryRules(level: "personal" | "project", thread: boolean): string {
     const whose =
@@ -607,7 +646,7 @@ function memoryRules(level: "personal" | "project", thread: boolean): string {
 
     return [
         "## Memory",
-        `- memory_files keeps ${whose}. ${INDEX_FILE} is its index, below: one line for each topic file, as "- [Title](file.md): one line on what it holds".${level === "project" ? " Its first line is a one-line summary of where the project stands, which PiP shows; keep it current." : ""} Read a topic file (memory_files read) when its line says it bears on what you do.`,
+        `- memory_files keeps ${whose}. ${INDEX_FILE} is its index, ${level === "project" ? "in the project notes on your messages (the newest one that gives it)" : "below"}: one line for each topic file, as "- [Title](file.md): one line on what it holds".${level === "project" ? " Its first line is a one-line summary of where the project stands, which PiP shows; keep it current." : ""} Read a topic file (memory_files read) when its line says it bears on what you do.`,
         "- Write when you learn something a later session would otherwise have to ask the person again: a decision, a preference, a limit, progress, an important fact. Not what code or git history already holds, nor what matters to this conversation only. Write in the turn you learn it, without waiting for the end of the task. When the person says remember or forget, do it at once.",
         `- One subject per file. Look for a file that already covers it first; update that one, and delete one that turns out wrong. To change a file, read it, then write it whole (memory_files write, with the version read gave): never append a correction or keep old and new side by side. A file holds ${String(FILE_BYTES)} bytes at most: past that, split it or summarize it. When you add, rename, or delete a file, change its line in ${INDEX_FILE} the same way.`,
         "- Give each fact its date and where it came from (a session and entry), for example (2026-11-24, session 12 #345).",
@@ -616,6 +655,9 @@ function memoryRules(level: "personal" | "project", thread: boolean): string {
         ...(thread ? ["- In your final answer, list the memory files you changed."] : []),
     ].join("\n");
 }
+
+/** The name the project notes on messages carry: the model reads "Note from extension talaria-project:". */
+const PROJECT_NOTE = "talaria-project";
 
 /** The history index of this data folder: one for each loaded module. */
 const histories = new Map<string, HistoryIndex>();
@@ -709,6 +751,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
     );
 
     web?.onDispose(stopStarts);
+    // The project's changing state goes on the messages, not in the system prompt (projectNote).
+    web?.onDispose(host.annotateTurns(PROJECT_NOTE, (turn) => projectNote(turn)));
 
     if (stopBatch !== undefined) {
         web?.onDispose(stopBatch);
@@ -1774,35 +1818,85 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         ),
     );
 
-    /** The coordinator's view of its open threads: low churn, so its prompt changes only when one starts, ends, or needs someone. */
+    /** The coordinator's open threads, one line each. */
     async function openThreads(
         conversation: ConversationId,
         reports: Record<string, ThreadReport>,
-    ): Promise<string | undefined> {
+    ): Promise<string[]> {
         let all: Awaited<ReturnType<typeof linked.list>>;
 
         try {
             all = await linked.list(conversation);
         } catch {
-            return undefined;
+            // No one Pi works for there yet (a coordinator's first message): it has started no thread.
+            return [];
         }
 
         const open = all.filter((each) => each.started === true && each.archived !== true);
-
-        if (open.length === 0) {
-            return "No open threads.";
-        }
-
         const prs = await prsOf(open.map((each) => each.session as number | undefined));
 
-        return [
-            "Open threads (project_thread list gives who is working now):",
-            ...open.slice(0, 15).map((each) => {
-                const { state, note } = stateOf(each, reports, prs);
-                const flag = FLAGGED[state];
+        return open.slice(0, 15).map((each) => {
+            const { state, note } = stateOf(each, reports, prs);
+            const flag = FLAGGED[state];
 
-                return `- ${each.address}${each.title === undefined ? "" : ` · ${text.quoted(each.title)}`}${flag === undefined ? "" : ` [${flag}${note === undefined ? "" : `: ${text.quoted(note)}`}]`}`;
-            }),
+            return `- ${each.address}${each.title === undefined ? "" : ` · ${text.quoted(each.title)}`}${flag === undefined ? "" : ` [${flag}${note === undefined ? "" : `: ${text.quoted(note)}`}]`}`;
+        });
+    }
+
+    /**
+     * The project's state as a turn note, so the system prompt stays the same all session long and the prompt cache
+     * holds: the open threads (coordinator) and the project's memory index. The first note in a context (a session's
+     * first message, or the first after a compaction that left none) gives all of it, and an index the kept notes lack comes again; a later one comes only when something changed,
+     * and says what, with the whole thread list again, and the index when it changed. It compares with the notes the
+     * model still reads, so a message that got no note (a queued one) leaves the change to the next one that does.
+     */
+    async function projectNote(turn: Turn): Promise<string | undefined> {
+        const id = turn.conversationId as unknown as ConversationId;
+        const found = await roleOf(id, () => turn.snapshot(Projects, turn.context));
+
+        if (found === undefined) {
+            return undefined;
+        }
+
+        const earlier = turn.previousNotes;
+        const first = earlier.length === 0;
+        const memory = indexBlock("project", projectMemory(found.project));
+        const lastMemory = earlier.map(memoryOfNote).findLast((each) => each !== undefined);
+        const memoryChanged = memory !== lastMemory;
+        const threads =
+            found.role === "coordinator"
+                ? await openThreads(
+                      id,
+                      (await turn.snapshot(ThreadReports, turn.context))?.items ?? {},
+                  )
+                : undefined;
+        const lastThreads = earlier.map(threadsOfNote).findLast((each) => each !== undefined);
+        const changes = [
+            ...(threads === undefined || first ? [] : threadChanges(lastThreads ?? [], threads)),
+            ...(memoryChanged && !first && lastMemory !== undefined
+                ? [`- ${INDEX_FILE} changed: its new index is below.`]
+                : []),
+        ];
+
+        if (!first && changes.length === 0 && !memoryChanged) {
+            return undefined;
+        }
+
+        return [
+            first
+                ? "The project's state now. The system prompt does not carry it: later notes say what changed."
+                : "What changed in the project since the last note:",
+            ...changes,
+            ...(threads === undefined
+                ? []
+                : [
+                      "",
+                      "Open threads now (project_thread list gives who is working now):",
+                      "<open-threads>",
+                      ...(threads.length === 0 ? ["No open threads."] : threads),
+                      "</open-threads>",
+                  ]),
+            ...(memoryChanged ? ["", `The project's memory index (${INDEX_FILE}):`, memory] : []),
         ].join("\n");
     }
 
@@ -2540,29 +2634,21 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                         return undefined;
                     }
 
+                    // Only what stays the same all session long: the open threads and the project's memory index come
+                    // as turn notes (projectNote), so a change does not rewrite the prompt cache of the whole conversation.
                     const memory = [
                         "",
                         memoryRules("project", found.role === "thread"),
-                        "",
-                        indexBlock("project", projectMemory(found.project)),
                         "",
                         "The person's own memory, kept by PiP (its index only; you do not change it):",
                         indexBlock("personal", ownerMemory()),
                     ];
 
-                    if (found.role === "thread") {
-                        return [threadRules(found.project), ...memory].join("\n");
-                    }
-
-                    const threads = await openThreads(
-                        conversationId,
-                        (await read.snapshot(ThreadReports, context))?.items ?? {},
-                    );
-
                     return [
-                        coordinatorRules(found.project),
+                        found.role === "thread"
+                            ? threadRules(found.project)
+                            : coordinatorRules(found.project),
                         ...memory,
-                        ...(threads === undefined ? [] : ["", threads]),
                     ].join("\n");
                 }),
             ],
