@@ -471,10 +471,13 @@ test("a thread outside the project's folders is refused, and a session outside a
     );
 });
 
-test("a thread's state: resolved, waiting, failed, working, then its own word for its last run, else idle", () => {
+test("a thread's state: resolved unless at work or waiting, waiting, failed, working, then its own word for its last run, else idle", () => {
     const review = { status: "review" as const, note: "Look.", at: 200 };
 
-    assert.equal(threadState({ archived: true, busy: true }, review, 100).state, "resolved");
+    assert.equal(threadState({ archived: true }, review, 100).state, "resolved");
+    // A thread at work or waiting on the person never shows as resolved.
+    assert.equal(threadState({ archived: true, busy: true }, review, 100).state, "working");
+    assert.equal(threadState({ archived: true, asks: "bash: rm" }, review, 100).state, "waiting");
     assert.deepEqual(threadState({ asks: "bash: rm", failed: "x" }, review, 100), {
         state: "waiting",
         note: "bash: rm",

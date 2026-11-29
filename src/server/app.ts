@@ -1277,8 +1277,10 @@ export class PocketApp {
     /**
      * Pi started work in session `id` at `at`: it moves up the list, as a message sent there does, whatever started it
      * (a scheduled message, a subagent's report, a message sent again after a restart). One moved up since `at` (a
-     * message through `Commands.submit` moves it too) is left as it is. A commit listener may not commit, so this commits
-     * after it.
+     * message through `Commands.submit` moves it too) is left as it is. A resolved (archived) linked session that starts
+     * to work is open again, as a resolved thread in Claude Projects is when a message reaches it: a session at work
+     * never shows as resolved. A person's own archived sessions stay archived. A commit listener may not commit, so this
+     * commits after it.
      */
     #movedUp(id: ConversationId, at: number): void {
         setImmediate(() => {
@@ -1286,8 +1288,20 @@ export class PocketApp {
                 .commit(async (tx) => {
                     const meta = (await tx.doc(SessionsDoc)).items[String(id)];
 
-                    if (meta !== undefined && meta.updatedAt < at) {
+                    if (meta === undefined) {
+                        return;
+                    }
+
+                    if (meta.updatedAt < at) {
                         meta.updatedAt = Date.now();
+                    }
+
+                    if (
+                        meta.archived === true &&
+                        meta.linkedFrom !== undefined &&
+                        this.#busy.has(id)
+                    ) {
+                        meta.archived = false;
                     }
                 }, context)
                 .catch((error: unknown) => this.log(`session not moved up: ${describe(error)}`));

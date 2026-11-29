@@ -226,7 +226,7 @@ function prNote(pr: ThreadPr): string {
 }
 
 /**
- * A thread's state: resolved when archived; waiting while a call of it waits for the person; failed while its last
+ * A thread's state: resolved when archived and neither at work nor waiting; waiting while a call of it waits for the person; failed while its last
  * run's failure stands; working while it runs (a failed check or a review on its PR wakes it); pr-open while its PR is
  * watched; pr-closed when its PR was closed without a merge (a merged one resolves the thread); else what it said of
  * itself in its last run, or idle.
@@ -237,7 +237,8 @@ export function threadState(
     lastStart: number | undefined,
     pr?: ThreadPr,
 ): { state: ThreadState; note?: string } {
-    if (thread.archived === true) {
+    // A thread at work, or waiting on the person, is not resolved, whatever its archive flag says for now.
+    if (thread.archived === true && thread.busy !== true && thread.asks === undefined) {
         return { state: "resolved" };
     }
 
@@ -1081,14 +1082,14 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                                 id: other.id,
                                 title: other.title,
                                 busy: other.busy === true,
-                                resolved: other.archived,
+                                resolved: other.archived && other.busy !== true,
                             }));
 
                         return {
                             id: each.id,
                             title: each.title,
                             cwd: each.cwd,
-                            resolved: each.archived,
+                            resolved: state === "resolved",
                             state,
                             ...(note === undefined ? {} : { note }),
                             ...(shown.get(each.id) === undefined
