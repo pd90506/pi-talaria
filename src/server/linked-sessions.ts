@@ -388,7 +388,9 @@ export class LinkedSessions implements LinkedSessionsApi {
                 return;
             }
 
-            return this.#report(id, lead, run.outcome, run.failure).catch((error: unknown) => {
+            return this.#reportUnlessPersonal(id, meta.thread === true, async () =>
+                this.#report(id, lead, run.outcome, run.failure),
+            ).catch((error: unknown) => {
                 this.#app.notice(
                     "warning",
                     `A linked session ${run.outcome === "done" ? "finished" : run.outcome}, but its report was not taken: ${describe(error)}`,
@@ -478,6 +480,47 @@ export class LinkedSessions implements LinkedSessionsApi {
         this.#windows.set(Number(lead), window);
 
         return window;
+    }
+
+    /**
+     * Report `id`'s run, unless it is a project thread (`thread`) whose run only the person drove: they typed every
+     * message in it there, and took the thread over, so its answer is theirs, not news for its lead. A run that a
+     * message from elsewhere woke or joined (the lead, a pull request watch, a schedule) still reports.
+     */
+    async #reportUnlessPersonal(
+        id: ConversationId,
+        thread: boolean,
+        report: () => Promise<void>,
+    ): Promise<void> {
+        if (thread && (await this.#personalRun(id))) {
+            return;
+        }
+
+        await report();
+    }
+
+    /** Whether every message of `id`'s newest run is one a person typed there: back from its answer to the one before. */
+    async #personalRun(id: ConversationId): Promise<boolean> {
+        try {
+            const { messages } = await sessionMessages(this.#app, id, { limit: 50 });
+            const run: SessionMessage[] = [];
+
+            for (const [index, each] of messages.entries()) {
+                if (each.kind === "answer") {
+                    if (index === 0) {
+                        continue;
+                    }
+
+                    break;
+                }
+
+                run.push(each);
+            }
+
+            return run.length > 0 && run.every((each) => each.kind === "person");
+        } catch {
+            return false;
+        }
     }
 
     /** The report of `id`'s run to `lead`, keyed by what the run left, so a run reports once. */
