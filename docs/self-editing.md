@@ -68,7 +68,7 @@ Server changes outside `extensions/` need a restart. Only the owner can restart,
 
 ## Releases
 
-pi-talaria can run from release slots instead of from a checkout. A slot is one commit's files and packages in the data folder (`releases/slots/<id>/`), and its source files are read-only. `releases/current.json` names the slot that the launcher runs; `bin/pi-pocket.js` starts that slot's launcher, whatever folder it is started from. Then an edit to a checkout changes nothing that runs, until a new slot is installed from a commit and made current (`src/server/releases.ts`).
+pi-talaria can run from release slots instead of from a checkout. A slot is one commit's files and packages in the data folder (`releases/slots/<id>/`), and its source files are read-only. `releases/current.json` names the slot that the launcher runs, and the link `releases/running` the one this server runs (the path prompts give); `bin/pi-pocket.js` starts that slot's launcher, whatever folder it is started from. Then an edit to a checkout changes nothing that runs, until a new slot is installed from a commit and made current (`src/server/releases.ts`).
 
 ```sh
 pi-pocket versions                     # the slots, which one runs, and the ledger of changes

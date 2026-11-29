@@ -217,6 +217,25 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/transcript.js`, `web/theme.js`, `web/sheets/appearance.js`, upstream's turn notes docs.
 - **Upstream:** yes: turn notes are model input by definition ("Write it for the model"), so hiding them by default suits upstream too; needs nothing more.
 
+### Projects as Claude Projects runs them: cache, helpers, citing, memory, routing (this PR)
+
+Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator's cache hit was 54% before #53 and 93% after it, but the status line showed the whole conversation's 60%; every release rewrote every session's cache (the slot's path in the prompt); threads used no subagent in 35 threads and were compacted 21 times; 5 briefs were rewritten because a quote was off by a space; and many threads did one small step each.
+
+- **What:**
+    - The status line's cache rate reads the newest 20 answers; its detail gives the whole conversation's too (`projection.ts`, `web/composer.js`).
+    - Prompts name the running code by the link `releases/running` (`stableAppRoot`, `stablePath` in `releases.ts`; `prompt.ts`, `artifacts.ts`), not the slot's path, which changes each release.
+    - The person's own memory index comes in the project's turn note, out of the system prompt.
+    - A thread is offered `subagent` from its first request (`modelTools.add`), and its rules say what to hand to one (reading across files, logs, research, reviews) and to take back only the conclusion.
+    - `project_thread` takes `cite` (1 to 5): the person's newest messages, copied whole with their attachments' paths, in place of retyped quotes. Quotes match without spaces and character width (NFKC). Briefs and follow-ups carry only what the thread does not have.
+    - A thread's run that only the person drove sends no report to its lead (`linked-sessions.ts`).
+    - Memory rules as Claude Projects keeps them: what to save, what not (what git and PRs hold), kept true, the person's rules in one file of their own; an index line holds 300 characters at most (`talaria-memory.ts`).
+    - Routing: follow-ups, checks, merges, and chores go to the thread whose work they serve, research and its fix are one thread, and fewer threads are better. A thread whose merged worktree was removed gets a new worktree and branch with its lead's next message (`rebranch` in its session meta), so reusing it is safe.
+- **Why:** the owner's six problems with self-development: low cache hits, threads' context filling up, threads not using helpers, redundant messages, weak memory, threads split too fine.
+- **Files:** `talaria-projects.ts`, `talaria-memory.ts`, `linked-sessions.ts`, `docs.ts` (`rebranch`, optional), `releases.ts`, `prompt.ts`, `artifacts.ts`, `projection.ts`, `web/composer.js`.
+- **Kind:** Extension (C6) for the rules, notes, `cite`, and the thread's tools. Core (C5) for the status line and the stable code path, which every session has. Core (C7) for the report and `rebranch` mechanisms in linked sessions, with Projects as their user (C15). No data version change: `rebranch` is an optional field older releases ignore.
+- **Sync:** `linked-sessions.ts` (`watch`, `#tidy`, `send`), `prompt.ts` (`docs`), `projection.ts` (`projectStats`).
+- **Upstream:** yes for the stable code path and the status line's recent rate; maybe for the report rule (it keys on `thread`).
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
