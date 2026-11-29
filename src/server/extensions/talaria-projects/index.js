@@ -26,6 +26,60 @@ const GROUPS = [
     ["idle", "Idle"],
 ];
 
+/**
+ * The Threads panel's groups, as Claude's Threads panel has them: what waits on the person (a question, a failure, a
+ * review, an open or closed PR), then what runs, then the quiet ones, then the resolved ones, faded.
+ */
+const PANEL_GROUPS = [
+    ["attention", "Waiting on you", ["waiting", "failed", "pr-closed", "review", "pr-open"]],
+    ["working", "Working", ["working"]],
+    ["idle", "Idle", ["idle"]],
+    ["resolved", "Resolved", ["resolved"]],
+];
+
+/** The panel's filters: which threads the list shows. */
+const FILTERS = [
+    ["all", "All threads"],
+    ["open", "Open threads"],
+    ["attention", "Waiting on you"],
+];
+
+/** Lucide's list-filter icon, its book-open for the project's memory, and its git-pull-request for a thread's PR. */
+const PR_PATH =
+    "M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M13 6h3a2 2 0 0 1 2 2v7 M6 9v12";
+const FILTER_PATH = "M3 6h18 M7 12h10 M10 18h4";
+const MEMORY_PATH =
+    "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z";
+
+/** When `at` was, as short as Claude's lists say it: "now", "5m", "3h", "4d", then "Nov 16". */
+function shortWhen(at, now = Date.now()) {
+    const minutes = Math.floor((now - at) / 60_000);
+
+    if (minutes < 1) {
+        return "now";
+    }
+
+    if (minutes < 60) {
+        return `${minutes}m`;
+    }
+
+    if (minutes < 24 * 60) {
+        return `${Math.floor(minutes / 60)}h`;
+    }
+
+    if (minutes < 7 * 24 * 60) {
+        return `${Math.floor(minutes / (24 * 60))}d`;
+    }
+
+    const date = new Date(at);
+
+    return date.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }),
+    });
+}
+
 /** How long ago `at` was, in a few words. */
 function ago(at) {
     const minutes = Math.round((Date.now() - at) / 60_000);
@@ -121,8 +175,11 @@ export default function setup(pocket) {
         useEffect(() => {
             hearers.add(setNow);
 
+            // A read that ended between the render and now was not heard: take what it said.
             if (latest === null) {
                 void refresh();
+            } else {
+                setNow({ data: latest, failure });
             }
 
             return () => hearers.delete(setNow);
@@ -255,8 +312,9 @@ export default function setup(pocket) {
      * A level's memory files (`home`: the person's; else a project's id), folded until opened: tap one to read and change
      * it. A save replaces the version shown, so an agent's newer write is never lost unseen.
      */
-    function Memory({ level, title }) {
-        const [open, setOpen] = useState(false);
+    function Memory({ level, title, alwaysOpen = false }) {
+        const [folded, setOpen] = useState(false);
+        const open = alwaysOpen || folded;
         const [files, setFiles] = useState(null);
         const [file, setFile] = useState(null);
         const [draft, setDraft] = useState("");
@@ -330,15 +388,18 @@ export default function setup(pocket) {
             }
         };
 
-        return html`<div class="talaria-memory">
-            <button
-                type="button"
-                class="talaria-group talaria-toggle"
-                aria-expanded=${open}
-                onClick=${() => setOpen(!open)}
-            >
-                ${open ? "Hide" : "Show"} ${title}
-            </button>
+        return html`<div class=${`talaria-memory ${alwaysOpen ? "talaria-memory-sheet" : ""}`}>
+            ${
+                !alwaysOpen &&
+                html`<button
+                    type="button"
+                    class="talaria-group talaria-toggle"
+                    aria-expanded=${open}
+                    onClick=${() => setOpen(!open)}
+                >
+                    ${open ? "Hide" : "Show"} ${title}
+                </button>`
+            }
             ${
                 open &&
                 html`<div class="talaria-memory-body">
@@ -541,6 +602,248 @@ export default function setup(pocket) {
                           ${showResolved ? resolved.map(row) : null}`
             }
             <${Memory} level=${project.id} title="project memory" />`;
+    }
+
+    /** The panel's choices of this tab, kept across reloads: its filter, and the groups folded away. */
+    const kept = (() => {
+        try {
+            return JSON.parse(localStorage.getItem("talaria-threads-panel") ?? "{}") ?? {};
+        } catch {
+            return {};
+        }
+    })();
+
+    const keep = (patch) => {
+        Object.assign(kept, patch);
+
+        try {
+            localStorage.setItem("talaria-threads-panel", JSON.stringify(kept));
+        } catch {
+            // Private mode: the choice lasts this page only.
+        }
+    };
+
+    /**
+     * A thread's state as a small mark, in the tone of its status pill (`STATUS`): half a circle for what waits on the
+     * person, a turning arc for one at work, a dashed circle for an idle one, a check for a resolved one.
+     */
+    function StateMark({ state }) {
+        const [label, tone] = STATUS[state] ?? STATUS.idle;
+        const shape =
+            state === "resolved"
+                ? html`<circle cx="8" cy="8" r="7" class="fill" />
+                      <path d="M5 8.2 7.1 10.2 11 6.2" class="tick" />`
+                : state === "idle"
+                  ? html`<circle cx="8" cy="8" r="6.25" class="dash" />`
+                  : state === "working"
+                    ? html`<circle cx="8" cy="8" r="6.25" class="ring" />
+                          <path d="M8 1.75a6.25 6.25 0 0 1 6.25 6.25" class="arc" />`
+                    : state === "failed" || state === "pr-closed"
+                      ? html`<circle cx="8" cy="8" r="6.25" class="ring" />
+                            <path d="M8 4.6v4.2 M8 11.3v.1" class="bang" />`
+                      : html`<circle cx="8" cy="8" r="6.25" class="ring" />
+                            <path d="M8 3.5a4.5 4.5 0 0 1 0 9z" class="half" />`;
+
+        return html`<svg
+            class="talaria-mark"
+            data-tone=${tone}
+            data-state=${state}
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            role="img"
+            aria-label=${label}
+        >
+            <title>${label}</title>
+            ${shape}
+        </svg>`;
+    }
+
+    /** One thread in the panel: its mark, title, and when; under it, its note or its newest words; its PR. */
+    function ThreadRow({ thread, current, open }) {
+        const line = thread.note ?? thread.preview;
+        const pr = thread.pr ?? /^PR #(\d+)/.exec(thread.note ?? "")?.[1];
+
+        return html`<button
+            type="button"
+            class=${`talaria-row ${thread.state === "resolved" ? "faded" : ""} ${current ? "selected" : ""}`}
+            aria-current=${current ? "true" : undefined}
+            data-state=${thread.state}
+            onClick=${() => open(thread)}
+        >
+            <span class="talaria-row-mark"><${StateMark} state=${thread.state} /></span>
+            <span class="talaria-row-body">
+                <span class="talaria-row-top">
+                    <span class="talaria-row-title">${thread.title ?? "Thread"}</span>
+                    <time
+                        class="talaria-row-when"
+                        datetime=${new Date(thread.lastActive).toISOString()}
+                        title=${new Date(thread.lastActive).toLocaleString()}
+                        >${shortWhen(thread.lastActive)}</time
+                    >
+                </span>
+                ${line && html`<span class="talaria-row-line">${line}</span>`}
+                ${
+                    pr !== undefined &&
+                    html`<span class="talaria-row-pr">
+                        <${Icon} path=${PR_PATH} size=${12} />#${pr}
+                    </span>`
+                }
+            </span>
+        </button>`;
+    }
+
+    /**
+     * The Threads panel's list, after Claude's: a search box and a filter, then the threads by state in groups that
+     * fold, each row a mark, a title, a line of what it said, and when. The project's memory is a button at the top.
+     */
+    function ThreadList({ project, current, open }) {
+        const [query, setQuery] = useState("");
+        const [filter, setFilter] = useState(kept.filter ?? "all");
+        const [folded, setFolded] = useState(kept.folded ?? {});
+        const [menu, setMenu] = useState(false);
+        const words = query.trim().toLowerCase();
+        const threads = (project.threads ?? []).filter(
+            (each) =>
+                (filter === "all" ||
+                    (filter === "open" && each.state !== "resolved") ||
+                    (filter === "attention" && PANEL_GROUPS[0][2].includes(each.state))) &&
+                (words === "" ||
+                    [each.title, each.note, each.preview].some((part) =>
+                        part?.toLowerCase().includes(words),
+                    )),
+        );
+
+        const pick = (next) => {
+            setFilter(next);
+            keep({ filter: next });
+            setMenu(false);
+        };
+
+        const fold = (group) => {
+            const next = { ...folded, [group]: !folded[group] };
+
+            setFolded(next);
+            keep({ folded: next });
+        };
+
+        return html`<div class="talaria-panel">
+            <div class="talaria-panel-head">
+                <label class="talaria-search">
+                    <${Icon} name="search" size=${15} />
+                    <input
+                        type="search"
+                        value=${query}
+                        placeholder="Search threads"
+                        aria-label="Search threads"
+                        autocomplete="off"
+                        data-1p-ignore
+                        data-lpignore="true"
+                        data-form-type="other"
+                        onInput=${(event) => setQuery(event.currentTarget.value)}
+                    />
+                </label>
+                <button
+                    type="button"
+                    class=${`icon-button talaria-filter ${filter === "all" ? "" : "set"} ${menu ? "on" : ""}`}
+                    aria-label="Filter threads"
+                    title="Filter threads"
+                    aria-haspopup="menu"
+                    aria-expanded=${menu}
+                    onClick=${() => setMenu(!menu)}
+                >
+                    <${Icon} path=${FILTER_PATH} size=${18} />
+                </button>
+                <button
+                    type="button"
+                    class="icon-button talaria-memory-button"
+                    aria-label="Project memory"
+                    title="Project memory"
+                    onClick=${() =>
+                        pocket.openSheet("project-memory", {
+                            level: project.id,
+                            name: project.name,
+                        })}
+                >
+                    <${Icon} path=${MEMORY_PATH} size=${18} />
+                </button>
+                ${
+                    menu &&
+                    html`<div class="talaria-menu talaria-filter-menu" role="menu">
+                        ${FILTERS.map(
+                            ([id, label]) =>
+                                html`<button
+                                    key=${id}
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked=${filter === id}
+                                    onClick=${() => pick(id)}
+                                >
+                                    ${label}
+                                    ${filter === id && html`<${Icon} name="check" size=${15} />`}
+                                </button>`,
+                        )}
+                    </div>`
+                }
+            </div>
+            ${
+                threads.length === 0 &&
+                html`<p class="talaria-empty muted small">
+                    ${
+                        (project.threads ?? []).length === 0
+                            ? "No threads yet. The coordinator starts them for the work."
+                            : "No thread matches."
+                    }
+                </p>`
+            }
+            ${PANEL_GROUPS.map(([id, label, states]) => {
+                const group = threads.filter((each) => states.includes(each.state));
+
+                if (group.length === 0) {
+                    return null;
+                }
+
+                // A search shows every match, folded or not.
+                const shut = folded[id] === true && words === "";
+
+                return html`<section key=${id} class=${`talaria-section talaria-section-${id}`}>
+                    <button
+                        type="button"
+                        class="talaria-section-head"
+                        aria-expanded=${!shut}
+                        onClick=${() => fold(id)}
+                    >
+                        ${label} · ${group.length}
+                        <${Icon} name="down" size=${14} />
+                    </button>
+                    ${
+                        !shut &&
+                        group.map(
+                            (each) =>
+                                html`<${ThreadRow}
+                                    key=${each.id}
+                                    thread=${each}
+                                    current=${current === each.id}
+                                    open=${open}
+                                />`,
+                        )
+                    }
+                </section>`;
+            })}
+        </div>`;
+    }
+
+    /** A project's memory files, in a sheet from the Threads panel's memory button. */
+    function ProjectMemory({ level, name }) {
+        return html`<div class="talaria-memory-wrap">
+            ${
+                name &&
+                html`<p class="muted small">
+                    Memory of <b>${name}</b>, kept by its coordinator and threads.
+                </p>`
+            }
+            <${Memory} level=${level} title="project memory" alwaysOpen=${true} />
+        </div>`;
     }
 
     /** What a project's row says of its threads: what waits on the person first. */
@@ -1050,18 +1353,13 @@ export default function setup(pocket) {
             return html`<${ThreadView} thread=${thread} helper=${helper} />`;
         }
 
-        // The project opens its coordinator; a thread opens here, in the panel.
-        const open = (target) =>
-            target.coordinator === project.coordinator
-                ? pocket.openConversation(target.coordinator)
-                : view({ thread: target.coordinator });
-
-        return html`<div class="talaria-panel">
-            ${project.summary && html`<p class="talaria-panel-summary">${project.summary}</p>`}
-            <div class="sheet-list">
-                <${Project} project=${project} open=${open} current=${shown} />
-            </div>
-        </div>`;
+        // A thread opens here, in the panel. The project's summary (its memory's first line) stays out: it is PiP's,
+        // and the memory button opens the whole of it.
+        return html`<${ThreadList}
+            project=${project}
+            current=${shown}
+            open=${(thread) => view({ thread: thread.id })}
+        />`;
     }
 
     /** Chips on a session's row and on PiP's cards: a project's coordinator, or one of its threads. */
@@ -1261,6 +1559,8 @@ export default function setup(pocket) {
             });
         });
     }
+
+    pocket.sheet({ id: "project-memory", title: "Project memory", component: ProjectMemory });
 
     // Project settings: a button in the top bar of a project's coordinator, for the owner only.
     pocket.sheet({ id: "project-settings", title: "Project settings", component: ProjectSettings });

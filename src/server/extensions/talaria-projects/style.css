@@ -233,10 +233,331 @@
     }
 }
 
-/* Beside a project's sessions: where it stands, then its threads. */
-.talaria-panel-summary {
-    margin: 0 0 12px;
+/*
+ * The Threads panel, after Claude's: a search box, a filter, and the memory button on top; then the threads by state,
+ * each group a quiet head that folds, each thread a row set apart by space, not by lines or cards.
+ */
+.ext-panel-body:has(> .talaria-panel) {
+    padding-top: 10px;
+}
+
+.talaria-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.talaria-panel-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 4px;
+}
+
+.talaria-search {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 36px;
+    margin-right: 4px;
+    padding: 0 12px;
+    border-radius: var(--r-control, 8px);
+    background: var(--card-2);
     color: var(--muted);
+}
+
+.talaria-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.talaria-search input::-webkit-search-cancel-button {
+    cursor: pointer;
+}
+
+.talaria-search:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.talaria-panel-head .icon-button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    color: var(--muted);
+}
+
+.talaria-panel-head .icon-button.on,
+.talaria-panel-head .icon-button.set {
+    color: var(--text);
+    background: var(--card-2);
+}
+
+.talaria-filter-menu {
+    top: 42px;
+    right: 0;
+}
+
+.talaria-filter-menu svg {
+    color: var(--accent);
+}
+
+.talaria-empty {
+    margin: 12px 4px;
+}
+
+.talaria-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.talaria-section + .talaria-section {
+    margin-top: 10px;
+}
+
+.talaria-section-head {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--r-tag, 6px);
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.talaria-section-head svg {
+    transition: transform 0.15s ease;
+}
+
+.talaria-section-head[aria-expanded="false"] svg {
+    transform: rotate(-90deg);
+}
+
+.talaria-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: var(--r-card, 8px);
+    background: none;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.talaria-row.selected {
+    background: var(--card-2);
+}
+
+.talaria-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.talaria-row-mark {
+    display: inline-flex;
+    flex: none;
+    height: 20px;
+    align-items: center;
+}
+
+.talaria-row-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.talaria-row-top {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.talaria-row-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-row-when {
+    flex: none;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* What it said last, two lines at most. */
+.talaria-row-line {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.talaria-row-pr {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Resolved threads stay listed, but faded, with one line only. */
+.talaria-row.faded {
+    color: var(--muted);
+}
+
+.talaria-row.faded .talaria-row-line,
+.talaria-row.faded .talaria-row-pr {
+    display: none;
+}
+
+/* A thread's state mark, in the colors of its status pill (`.session-status` in the app's style). */
+.talaria-mark {
+    flex: none;
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.talaria-mark .half {
+    fill: currentColor;
+    stroke: none;
+}
+
+.talaria-mark .dash {
+    stroke-dasharray: 1.6 2.4;
+    stroke-width: 1.6;
+}
+
+.talaria-mark .fill {
+    fill: currentColor;
+    stroke: none;
+    opacity: 0.55;
+}
+
+.talaria-mark .tick {
+    stroke: var(--bg);
+    stroke-width: 1.7;
+}
+
+.talaria-mark .arc {
+    stroke-width: 1.8;
+}
+
+.talaria-mark[data-state="working"] {
+    animation: talaria-turn 1.2s linear infinite;
+}
+
+@keyframes talaria-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.talaria-mark[data-state="working"] .ring {
+    opacity: 0.25;
+}
+
+.talaria-mark[data-tone="working"] {
+    color: var(--ok);
+}
+
+.talaria-mark:is([data-tone="waiting"], [data-tone="failed"]) {
+    color: var(--err);
+}
+
+.talaria-mark[data-tone="review"] {
+    color: var(--warn);
+}
+
+.talaria-mark[data-tone="open"] {
+    color: var(--spark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .talaria-mark[data-state="working"] {
+        animation: none;
+    }
+}
+
+@media (hover: hover) {
+    .talaria-row:hover,
+    .talaria-section-head:hover {
+        background: var(--hover);
+    }
+
+    .talaria-row.selected:hover {
+        background: var(--card-2);
+    }
+}
+
+/* Touch: a thumb-wide filter and memory button, and rows a little taller. */
+@media (pointer: coarse) {
+    .talaria-panel-head .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+
+    .talaria-search {
+        height: 40px;
+    }
+
+    .talaria-search input {
+        font-size: 16px;
+    }
+
+    .talaria-row {
+        padding: 11px 8px;
+    }
+
+    .talaria-filter-menu {
+        top: 48px;
+    }
+}
+
+/* The project's memory, in its sheet. */
+.talaria-memory-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.talaria-memory-sheet .talaria-memory-body {
+    padding: 0;
 }
 
 .list-item.selected {

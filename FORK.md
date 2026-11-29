@@ -190,7 +190,7 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
 - **Upstream:** yes for `sessionStatus.open`, with #46.
 
-### Prompt cache: project state as turn notes (PR pending)
+### Prompt cache: project state as turn notes (`af84201f`, #53)
 
 - **What:** the `talaria-project` prompt section holds only rules that do not change. The coordinator's open threads and the project's memory index come as a turn note (`talaria-project`): the whole state on the first message and after a compaction that left no such note, then a note only when something changed (what changed, the whole thread list, and the new index when it changed). Threads get the project index the same way. Core: a `Turn` gets `previousNotes` (the annotator's notes in the active context), `snapshot`, and `context`; a note may be 32,000 characters.
 - **Why:** a change to the thread list or the index changed the system prompt, and the provider rewrote the cache of the whole conversation: the coordinator's cache hit was about 51%.
@@ -198,6 +198,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Kind:** Extension (C6) for the notes; Core extension point (C7) for `previousNotes` and `snapshot` in `Turn`, with Projects as its user (C15).
 - **Sync:** `turn-notes.ts`.
 - **Upstream:** yes for `previousNotes`, `snapshot`, and `context` in `Turn` (general: any annotator that notes only changes); needs nothing more.
+
+### #52 The Threads panel as Claude's (PR #52)
+
+- **What:** the Threads tab of the side dock gets a search box, a filter (all, open, waiting on you), and a **Project memory** button (a sheet); threads in groups that fold (Waiting on you, Working, Idle, Resolved, faded), each row a state mark in its status pill's color, the title, a short time, the note or the start of its newest answer, and its PR number. The project's summary line is no longer in the panel. The `projects` route gives each thread `preview` and `pr`.
+- **Why:** the owner found the old list hard to read and the cut-off summary unclear.
+- **Files:** `talaria-projects.ts` (the route's `preview` and `pr`), `talaria-projects/index.js`, `talaria-projects/style.css`, `test/talaria-projects-ui.test.ts`, `docs/features.md`, `docs/map.md`.
+- **Kind:** Extension (C6). No core change.
+- **Sync:** none.
+- **Upstream:** no.
 
 ## Small additions
 

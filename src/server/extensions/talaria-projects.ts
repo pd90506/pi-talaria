@@ -774,6 +774,64 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         }
     }
 
+    /**
+     * Each thread's newest message, cut short, by session id: read again when the session changed, started or ended a
+     * run, or after {@link PREVIEW_MS}, since a run's end does not always move `updatedAt`.
+     */
+    const previews = new Map<number, { key: string; until: number; text: string | undefined }>();
+    const PREVIEW_MS = 30_000;
+
+    /** The start of a thread's newest answer (else a person's message), for its row in the Threads panel. */
+    async function previewOf(
+        id: number,
+        updatedAt: number,
+        busy: boolean,
+    ): Promise<string | undefined> {
+        const known = previews.get(id);
+        const key = `${updatedAt}:${busy}`;
+
+        if (
+            (known?.key === key && known.until > Date.now()) ||
+            typeof host.messagesOf !== "function"
+        ) {
+            return known?.text;
+        }
+
+        let text: string | undefined;
+
+        try {
+            // Its own newest answer; else what a person typed; else the newest message that reached it (not a
+            // background command's notice), without the app's words on where it came from.
+            const { messages } = await host.messagesOf(id as unknown as ConversationId, {
+                limit: 10,
+            });
+            const said = messages.find((each) => each.kind !== "via");
+            const via = messages.find(
+                (each) => each.kind === "via" && !each.text.startsWith("[background]"),
+            )?.text;
+            const newest =
+                said?.text ??
+                (via === undefined
+                    ? undefined
+                    : (/<linked-session-message>([\s\S]*?)(<\/linked-session-message>|$)/.exec(
+                          via,
+                      )?.[1] ?? via));
+            const line = newest
+                ?.replace(/<[^>]*>/g, " ")
+                .replace(/[#*_`>|]+/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+
+            text = line ? [...line].slice(0, 160).join("") : undefined;
+        } catch {
+            text = undefined;
+        }
+
+        previews.set(id, { key, until: Date.now() + PREVIEW_MS, text });
+
+        return text;
+    }
+
     /** The threads' PRs, by session id: those with a watch that is on, or ended merged or closed. */
     async function prsOf(sessions: (number | undefined)[]): Promise<Map<number, ThreadPr>> {
         const found = new Map<number, ThreadPr>();
@@ -880,6 +938,20 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     .filter((each) => each.linkedFrom !== undefined && !each.archived)
                     .map((each) => each.id),
             );
+            // Each thread's newest message, for the second line of its row.
+            const shown = new Map(
+                await Promise.all(
+                    [...sessions.values()]
+                        .filter((each) => each.linkedFrom !== undefined)
+                        .map(
+                            async (each) =>
+                                [
+                                    each.id,
+                                    await previewOf(each.id, each.updatedAt, each.busy === true),
+                                ] as const,
+                        ),
+                ),
+            );
             const items = Object.values(doc?.items ?? {}).map((project) => {
                 const session = sessions.get(project.coordinator);
                 const file = projectAt(project.folder)?.file;
@@ -911,6 +983,10 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                             resolved: each.archived,
                             state,
                             ...(note === undefined ? {} : { note }),
+                            ...(shown.get(each.id) === undefined
+                                ? {}
+                                : { preview: shown.get(each.id) }),
+                            ...(prs.has(each.id) ? { pr: prs.get(each.id)!.number } : {}),
                             lastActive: each.updatedAt,
                             helpers,
                         };
