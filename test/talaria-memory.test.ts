@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import {
     deleteMemory,
     FILE_BYTES,
+    INDEX_LINE_CHARS,
     HistoryIndex,
     INDEX_LINES,
     listMemory,
@@ -59,7 +60,17 @@ test("names are one .md file, and sizes are kept", () => {
         () => writeMemory(folder, "big.md", "x".repeat(FILE_BYTES + 1), "new"),
         /Split it/,
     );
-    writeMemory(folder, "MEMORY.md", "x".repeat(FILE_BYTES + 1), "new");
+    // The index may be bigger than a topic file, in short lines: a long one is a log, which it refuses.
+    assert.throws(
+        () => writeMemory(folder, "MEMORY.md", "x".repeat(INDEX_LINE_CHARS + 1), "new"),
+        /Line 1 of MEMORY\.md is over/,
+    );
+    writeMemory(
+        folder,
+        "MEMORY.md",
+        Array.from({ length: 50 }, () => "x".repeat(INDEX_LINE_CHARS)).join("\n"),
+        "new",
+    );
     assert.deepEqual(
         listMemory(folder).map((each) => each.name),
         ["MEMORY.md"],
