@@ -223,7 +223,7 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 
 - **What:**
     - The status line's cache rate reads the newest 20 answers; its detail gives the whole conversation's too (`projection.ts`, `web/composer.js`).
-    - Prompts name the running code by the link `releases/running` (`stableAppRoot`, `stablePath` in `releases.ts`; `prompt.ts`, `artifacts.ts`), not the slot's path, which changes each release.
+    - Prompts name the running code by the link `releases/running` (`stableAppRoot`, `stablePath` in `releases.ts`; `prompt.ts`, `artifacts.ts`), not the slot's path, which changes each release. The server points the link at its slot when it starts (`main.ts`), not only when a prompt is built: until the next prompt, it named the release before.
     - The person's own memory index comes in the project's turn note, out of the system prompt.
     - A thread is offered `subagent` from its first request (`modelTools.add`), and its rules say what to hand to one (reading across files, logs, research, reviews) and to take back only the conclusion.
     - `project_thread` takes `cite` (1 to 5): the person's newest messages, copied whole with their attachments' paths, in place of retyped quotes. Quotes match without spaces and character width (NFKC). Briefs and follow-ups carry only what the thread does not have.
