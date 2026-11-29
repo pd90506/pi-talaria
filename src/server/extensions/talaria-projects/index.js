@@ -1,7 +1,7 @@
 // Projects' browser module. At the top of the session list: PiP and the projects, newest activity first, each with
 // where it stands and what waits on the person; the sessions of projects leave the list below (a filter turns that
-// off). Beside a project's coordinator or thread: the project, its threads by state, and its memory. A page lists every
-// project and makes new ones. After a handoff from PiP, the tab that showed PiP opens the project. It uses only
+// off). Beside a project's coordinator or thread: the project, its threads by state, and its memory. A page shows every
+// project as a card, as Claude's Projects page does, and New project opens a sheet. After a handoff from PiP, the tab that showed PiP opens the project. It uses only
 // `pocket`.
 export const pocketApi = 2;
 
@@ -14,17 +14,6 @@ const PROJECTS_PATH =
 
 /** Where the app docks panels beside the conversation, as `web/store.js` says; narrower, a panel covers the screen. */
 const BESIDE = "(min-width: 1100px)";
-
-/** Thread groups in the order they need the person: what waits on them first. Resolved ones fold away. */
-const GROUPS = [
-    ["waiting", "Waiting on you"],
-    ["failed", "Failed"],
-    ["working", "Working"],
-    ["pr-closed", "PR closed, not merged"],
-    ["review", "Ready for review"],
-    ["pr-open", "PR open"],
-    ["idle", "Idle"],
-];
 
 /**
  * The Threads panel's groups, as Claude's Threads panel has them: what waits on the person (a question, a failure, a
@@ -48,6 +37,8 @@ const FILTERS = [
 const PR_PATH =
     "M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M13 6h3a2 2 0 0 1 2 2v7 M6 9v12";
 const FILTER_PATH = "M3 6h18 M7 12h10 M10 18h4";
+/** Lucide's arrow-up-down, for the Projects page's sort. */
+const SORT_PATH = "m21 16-4 4-4-4 M17 20V4 M3 8l4-4 4 4 M7 4v16";
 const MEMORY_PATH =
     "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z";
 
@@ -273,7 +264,6 @@ export default function setup(pocket) {
             data-form-type="other"
             onSubmit=${make}
         >
-            <h3>New project</h3>
             <input
                 value=${name}
                 name="talaria-project"
@@ -488,120 +478,227 @@ export default function setup(pocket) {
         </div>`;
     }
 
-    /** The page: every project, then the form. A tap on a project opens its coordinator. */
+    /** The page's sort and search, kept per browser: by newest activity (Claude's default) or by name. */
+    const SORTS = [
+        ["recent", "Recent activity"],
+        ["name", "Name"],
+    ];
+
+    /** A project's tile color, the same each time for the same project: one of a few soft tones. */
+    const TONES = 6;
+    const toneOf = (id) =>
+        [...String(id)].reduce((sum, each) => sum + each.charCodeAt(0), 0) % TONES;
+
+    /** A project's initial for its tile: the first letter or digit of its name, in any script. */
+    const initialOf = (name) => (/[\p{L}\p{N}]/u.exec(name ?? "")?.[0] ?? "P").toUpperCase();
+
+    /**
+     * The page, as Claude's Projects page: a search, a sort, and New project at the top; then every project as a card,
+     * newest activity first, in two columns where there is room and one on a phone. A tap opens its coordinator. Its
+     * threads and memory are in its Threads panel; archived projects follow, faded.
+     */
     function Projects({ close }) {
-        const [data, setData] = useState(null);
-        const [error, setError] = useState(null);
-
-        const load = async () => {
-            try {
-                setData(await pocket.api("projects"));
-                setError(null);
-            } catch (failure) {
-                setError(failure.message);
-            }
-        };
-
-        useEffect(() => {
-            void load();
-
-            return pocket.on("changed", () => void load());
-        }, []);
+        const { data, failure: failed } = useProjects();
+        const [query, setQuery] = useState("");
+        const [searching, setSearching] = useState(false);
+        const [sort, setSort] = useState(kept.sort === "name" ? "name" : "recent");
+        const [menu, setMenu] = useState(false);
+        const words = query.trim().toLowerCase();
 
         const open = (project) => {
             close?.();
             pocket.openConversation(project.coordinator);
         };
 
-        if (error && !data) {
-            return html`<div class="error-box">${error}</div>
-                <button class="button" onClick=${load}>Try again</button>`;
+        const pick = (next) => {
+            setSort(next);
+            keep({ sort: next });
+            setMenu(false);
+        };
+
+        if (data === null) {
+            return failed
+                ? html`<div class="error-box">${failed}</div>
+                      <button class="button" onClick=${() => void refresh()}>Try again</button>`
+                : html`<${Loader} label="Reading the projects" />`;
         }
 
-        if (!data) {
-            return html`<${Loader} label="Reading the projects" />`;
-        }
+        const all = data.projects;
+        const shown = all
+            .filter(
+                (project) =>
+                    words === "" ||
+                    [project.name, project.summary].some((part) =>
+                        part?.toLowerCase().includes(words),
+                    ),
+            )
+            .sort((a, b) =>
+                sort === "name"
+                    ? a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+                    : b.lastActive - a.lastActive,
+            );
+        const current = shown.filter((project) => project.status !== "archived");
+        const archived = shown.filter((project) => project.status === "archived");
+        const grid = (list) =>
+            html`<div class="talaria-cards">
+                ${list.map(
+                    (project) =>
+                        html`<${ProjectCard} key=${project.id} project=${project} open=${open} />`,
+                )}
+            </div>`;
 
         return html`<div class="talaria-projects">
+            <div class="talaria-projects-bar">
+                ${
+                    searching
+                        ? html`<label class="talaria-search talaria-projects-search">
+                              <${Icon} name="search" size=${15} />
+                              <input
+                                  type="search"
+                                  value=${query}
+                                  placeholder="Search projects"
+                                  aria-label="Search projects"
+                                  autocomplete="off"
+                                  data-1p-ignore
+                                  data-lpignore="true"
+                                  data-form-type="other"
+                                  ref=${(input) => input?.focus()}
+                                  onInput=${(event) => setQuery(event.currentTarget.value)}
+                                  onKeyDown=${(event) => {
+                                      if (event.key === "Escape" && query === "") {
+                                          event.stopPropagation();
+                                          setSearching(false);
+                                      }
+                                  }}
+                                  onBlur=${() => query === "" && setSearching(false)}
+                              />
+                          </label>`
+                        : html`<span class="talaria-projects-count muted small">
+                              ${all.length === 1 ? "1 project" : `${all.length} projects`}
+                          </span>`
+                }
+                <div class="talaria-projects-tools">
+                    ${
+                        !searching &&
+                        html`<button
+                            type="button"
+                            class="icon-button talaria-projects-find"
+                            aria-label="Search projects"
+                            title="Search projects"
+                            onClick=${() => setSearching(true)}
+                        >
+                            <${Icon} name="search" size=${18} />
+                        </button>`
+                    }
+                    <button
+                        type="button"
+                        class=${`icon-button talaria-projects-sort ${menu ? "on" : ""}`}
+                        aria-label="Sort projects"
+                        title="Sort projects"
+                        aria-haspopup="menu"
+                        aria-expanded=${menu}
+                        onClick=${() => setMenu(!menu)}
+                    >
+                        <${Icon} path=${SORT_PATH} size=${18} />
+                    </button>
+                    <button
+                        type="button"
+                        class="icon-button talaria-projects-memory"
+                        aria-label="Your memory (kept by PiP)"
+                        title="Your memory (kept by PiP)"
+                        onClick=${() => pocket.openSheet("your-memory")}
+                    >
+                        <${Icon} path=${MEMORY_PATH} size=${18} />
+                    </button>
+                    <button
+                        type="button"
+                        class="button primary talaria-projects-new"
+                        onClick=${() => pocket.openSheet("new-project")}
+                    >
+                        New project
+                    </button>
+                    ${
+                        menu &&
+                        html`<div class="talaria-menu talaria-sort-menu" role="menu">
+                            <div class="talaria-menu-head">Sort by</div>
+                            ${SORTS.map(
+                                ([id, label]) =>
+                                    html`<button
+                                        key=${id}
+                                        type="button"
+                                        role="menuitemradio"
+                                        aria-checked=${sort === id}
+                                        onClick=${() => pick(id)}
+                                    >
+                                        ${label}
+                                        ${sort === id && html`<${Icon} name="check" size=${15} />`}
+                                    </button>`,
+                            )}
+                        </div>`
+                    }
+                </div>
+            </div>
             ${
-                data.projects.length === 0
-                    ? html`<p class="muted">
-                          No projects yet. Each project gets a coordinator session in
-                          <span class="mono">${data.root}/projects/</span>.
-                      </p>`
-                    : html`<div class="sheet-list">
-                          ${data.projects.map(
-                              (project) => html`<${Project} project=${project} open=${open} />`,
-                          )}
+                all.length === 0
+                    ? html`<div class="talaria-projects-empty">
+                          <p class="muted">
+                              No projects yet. Each project gets a coordinator session in
+                              <span class="mono">${data.root}/projects/</span>.
+                          </p>
+                          <button
+                              type="button"
+                              class="button primary"
+                              onClick=${() => pocket.openSheet("new-project")}
+                          >
+                              New project
+                          </button>
                       </div>`
+                    : shown.length === 0
+                      ? html`<p class="talaria-projects-empty muted">No project matches.</p>`
+                      : html`${current.length > 0 && grid(current)}
+                        ${
+                            archived.length > 0 &&
+                            html`<h3 class="talaria-cards-head">Archived</h3>
+                                ${grid(archived)}`
+                        }`
             }
-            <${NewProject} onMade=${(made) => open(made)} />
-            <${Memory} level="home" title="your memory (kept by PiP)" />
         </div>`;
     }
 
-    /** One project: its button, which opens the coordinator, then its threads by state; resolved ones folded away. */
-    function Project({ project, open, current = null }) {
-        const [showResolved, setShowResolved] = useState(false);
-        const threads = project.threads ?? [];
-        const stateOf = (each) => each.state ?? (each.resolved ? "resolved" : "idle");
-        const resolved = threads.filter((each) => stateOf(each) === "resolved");
-        const row = (each) =>
-            html`<button
-                type="button"
-                class=${`list-item talaria-thread ${current === each.id ? "selected" : ""}`}
-                aria-current=${current === each.id ? "true" : undefined}
-                onClick=${() => open({ coordinator: each.id })}
-            >
-                <span class="grow">
-                    <span class="talaria-thread-title">${each.title}</span>
-                    <span class="muted small"
-                        >${ago(each.lastActive)}${each.note ? ` · ${each.note}` : ""}</span
-                    >
-                </span>
-            </button>`;
+    /** One project as a card: its tile, its name, when it was last active, and what waits on the person. */
+    function ProjectCard({ project, open }) {
+        const archived = project.status === "archived";
 
         return html`<button
-                type="button"
-                class=${`list-item ${current === project.coordinator ? "selected" : ""}`}
-                aria-current=${current === project.coordinator ? "true" : undefined}
-                disabled=${project.missing}
-                onClick=${() => open(project)}
+            type="button"
+            class=${`talaria-card ${archived ? "faded" : ""}`}
+            data-id=${project.id}
+            disabled=${project.missing}
+            title=${project.summary ?? project.name}
+            onClick=${() => open(project)}
+        >
+            <span class="talaria-card-tile" data-tone=${toneOf(project.id)} aria-hidden="true"
+                >${initialOf(project.name)}</span
             >
-                <span class="grow">
-                    <span class="talaria-name">${project.name}</span>
-                    <span class="muted small">
-                        ${
-                            project.missing
-                                ? "Its coordinator session is gone"
-                                : ago(project.lastActive)
-                        }
-                        ${project.status === "archived" ? " · archived" : ""}
-                    </span>
+            <span class="talaria-card-body">
+                <span class="talaria-name">${project.name}</span>
+                <span class="talaria-card-when muted small">
+                    ${project.missing ? "Its coordinator session is gone" : ago(project.lastActive)}
                 </span>
-            </button>
-            ${GROUPS.map(([state, label]) => {
-                const group = threads.filter((each) => stateOf(each) === state);
+            </span>
+            ${!archived && html`<span class="talaria-card-marks"><${Counts} project=${project} /></span>`}
+        </button>`;
+    }
 
-                return group.length === 0
-                    ? null
-                    : html`<div class=${`talaria-group talaria-${state}`}>${label}</div>
-                          ${group.map(row)}`;
-            })}
-            ${
-                resolved.length === 0
-                    ? null
-                    : html`<button
-                              type="button"
-                              class="talaria-group talaria-toggle"
-                              aria-expanded=${showResolved}
-                              onClick=${() => setShowResolved(!showResolved)}
-                          >
-                              ${showResolved ? "Hide" : "Show"} ${resolved.length} resolved
-                          </button>
-                          ${showResolved ? resolved.map(row) : null}`
-            }
-            <${Memory} level=${project.id} title="project memory" />`;
+    /** The New project sheet: the form; once made, the new project's coordinator opens. */
+    function NewProjectSheet({ close }) {
+        return html`<${NewProject}
+            onMade=${(made) => {
+                close?.();
+                pocket.closePage();
+                pocket.openConversation(made.coordinator);
+            }}
+        />`;
     }
 
     /** The panel's choices of this tab, kept across reloads: its filter, and the groups folded away. */
@@ -1561,6 +1658,18 @@ export default function setup(pocket) {
     }
 
     pocket.sheet({ id: "project-memory", title: "Project memory", component: ProjectMemory });
+    pocket.sheet({ id: "new-project", title: "New project", component: NewProjectSheet });
+    pocket.sheet({
+        id: "your-memory",
+        title: "Your memory",
+        component: () =>
+            html`<div class="talaria-memory-wrap">
+                <p class="muted small">
+                    Your own memory, kept by PiP. Every project's sessions read it.
+                </p>
+                <${Memory} level="home" title="your memory" alwaysOpen=${true} />
+            </div>`,
+    });
 
     // Project settings: a button in the top bar of a project's coordinator, for the owner only.
     pocket.sheet({ id: "project-settings", title: "Project settings", component: ProjectSettings });

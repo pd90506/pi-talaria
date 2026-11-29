@@ -1,19 +1,173 @@
-/* Projects' page: the list of projects, and the form for a new one. */
+/* Projects' page, as Claude's: a bar with the count, search, sort, and New project; then the projects as cards. */
 .talaria-projects {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 640px;
+    max-width: 960px;
     margin: 0 auto;
-    padding: 16px;
+    padding: 8px 16px 24px;
 }
 
-.talaria-projects .list-item .grow {
+.talaria-projects-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+}
+
+.talaria-projects-count {
+    flex: 1;
+    min-width: 0;
+}
+
+.talaria-projects-search {
+    margin-right: 0;
+}
+
+.talaria-projects-tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}
+
+.talaria-projects-tools .icon-button {
+    width: 36px;
+    height: 36px;
+    color: var(--muted);
+}
+
+.talaria-projects-tools .icon-button.on {
+    color: var(--text);
+    background: var(--card-2);
+}
+
+.talaria-projects-new {
+    margin-left: 6px;
+    white-space: nowrap;
+}
+
+.talaria-sort-menu {
+    top: 44px;
+    right: 0;
+}
+
+.talaria-sort-menu svg {
+    color: var(--accent);
+}
+
+.talaria-projects-empty {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
+    gap: 12px;
+    margin: 24px 0;
+}
+
+.talaria-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.talaria-cards-head {
+    margin: 12px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.talaria-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 76px;
+    padding: 14px 16px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        border-color 0.15s;
+}
+
+.talaria-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.talaria-card:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.talaria-card.faded {
+    opacity: 0.65;
+}
+
+@media (hover: hover) {
+    .talaria-card:not(:disabled):hover {
+        background: var(--card-2);
+        border-color: var(--line);
+    }
+}
+
+.talaria-card-tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    font-size: 17px;
+    font-weight: 600;
+    --tone: var(--accent);
+    background: color-mix(in srgb, var(--tone) 16%, transparent);
+    color: color-mix(in oklab, var(--tone) 85%, var(--text));
+}
+
+.talaria-card-tile[data-tone="1"] {
+    --tone: #2f9e8f;
+}
+
+.talaria-card-tile[data-tone="2"] {
+    --tone: #4c7bd9;
+}
+
+.talaria-card-tile[data-tone="3"] {
+    --tone: #8a63d2;
+}
+
+.talaria-card-tile[data-tone="4"] {
+    --tone: #d0619a;
+}
+
+.talaria-card-tile[data-tone="5"] {
+    --tone: #5f9e3c;
+}
+
+.talaria-card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
     min-width: 0;
+}
+
+.talaria-card .talaria-name {
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.talaria-card-marks {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
 }
 
 .talaria-name {
@@ -24,15 +178,44 @@
     max-width: 100%;
 }
 
+/* Narrow: one column, and controls big enough for a thumb. */
+@media (max-width: 699px) {
+    .talaria-projects {
+        padding: 4px 0 16px;
+    }
+
+    .talaria-cards {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .talaria-card {
+        min-height: 68px;
+    }
+
+    .talaria-projects-tools .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+
+    .talaria-projects-new {
+        min-height: 40px;
+    }
+
+    .talaria-projects-search input {
+        font-size: 16px;
+    }
+
+    .talaria-sort-menu {
+        top: 48px;
+    }
+}
+
+/* The New project sheet's form: a name, and the folders its threads may work in. */
 .talaria-new {
     display: flex;
     flex-direction: column;
     gap: 8px;
-}
-
-.talaria-new h3 {
-    margin: 0;
-    font-size: 14px;
 }
 
 .talaria-new :is(input, textarea) {
@@ -52,26 +235,12 @@
     opacity: 0.8;
 }
 
-.talaria-waiting,
-.talaria-pr-closed,
-.talaria-failed {
-    color: var(--err);
-    opacity: 1;
-}
-
 .talaria-toggle {
     background: none;
     border: none;
     text-align: left;
     cursor: pointer;
     min-height: 32px;
-}
-
-.talaria-thread-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
 }
 
 .talaria-memory-body {

@@ -190,6 +190,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
 - **Upstream:** yes for `sessionStatus.open`, with #46.
 
+### The Projects page as Claude's (PR #57)
+
+- **What:** the sidebar's Projects place opens a grid of project cards (a tile with the initial, the name, when last active, the thread marks), two columns, one on a phone; archived ones under **Archived**. The top bar of the page: a search, a sort (recent activity or name), the person's memory (a sheet), and **New project** (a sheet with the same form). A tap opens the coordinator. The page no longer lists threads, resolved threads, or project memory: the Threads panel (#52) has them.
+- **Why:** the owner wants all projects as tiles, as Claude's Projects page; the old list did not follow #52.
+- **Files:** `talaria-projects/index.js`, `talaria-projects/style.css`, `test/talaria-projects-ui.test.ts`, `docs/features.md`, `docs/map.md`.
+- **Kind:** Extension, C6 (presentation of the fork's workflow, with `pocket.page` and `pocket.sheet` only). No core change.
+- **Sync:** none.
+- **Upstream:** no.
+
 ### Prompt cache: project state as turn notes (`af84201f`, #53)
 
 - **What:** the `talaria-project` prompt section holds only rules that do not change. The coordinator's open threads and the project's memory index come as a turn note (`talaria-project`): the whole state on the first message and after a compaction that left no such note, then a note only when something changed (what changed, the whole thread list, and the new index when it changed). Threads get the project index the same way. Core: a `Turn` gets `previousNotes` (the annotator's notes in the active context), `snapshot`, and `context`; a note may be 32,000 characters.

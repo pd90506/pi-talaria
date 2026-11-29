@@ -1,5 +1,6 @@
-// Projects' page in a real Chromium, at a phone's size: the sidebar's place opens it, the form makes a project, and the
-// app opens the new project's coordinator; back on the page, the project is listed.
+// Projects in a real Chromium, at a phone's size: the sidebar's place opens the Projects page of cards, its New project
+// sheet makes a project and the app opens the new coordinator, and a card opens its coordinator; then the sidebar, the
+// thread cards, and the Threads panel.
 import { type App, cleanUp, context, openApp, root, say, scriptedModel, until } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -68,144 +69,206 @@ after(async () => {
     cleanUp();
 });
 
-test("the Projects page makes a project and opens its coordinator", real, async () => {
+/** Open the Projects page from the sidebar's place, from the app's home. */
+async function openProjectsPage() {
     await page.navigate(`${base}/`);
     await until(() => has('.nav-ext[title="Projects"]'), "the Projects place in the sidebar");
     await inPage(`document.querySelector('.nav-ext[title="Projects"]').click(); return "null"`);
-    await until(() => has(".talaria-new input"), "the Projects page");
-    assert.equal(await has(".talaria-projects .list-item"), false);
+    await until(() => has(".talaria-projects-bar"), "the Projects page");
+}
 
-    if (process.env.PI_TALARIA_SHOTS !== undefined) {
-        const shot = await page.screenshot({ fullPage: true });
+/** The names on the page's cards, in their order. */
+const cardNames = () =>
+    inPage<string[]>(
+        `return JSON.stringify([...document.querySelectorAll(".talaria-card .talaria-name")].map((each) => each.textContent.trim()))`,
+    );
 
-        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "empty.jpg"), shot.data, "base64");
-    }
-
-    // Type a name the way a person does, then make it.
+/** Make a project from the page's New project sheet, typing its name as a person does. */
+async function makeProject(name: string) {
+    await inPage(`document.querySelector(".talaria-projects-new").click(); return "null"`);
+    await until(() => has(".talaria-new input"), "the New project sheet");
     await inPage(`
         const input = document.querySelector(".talaria-new input");
-        input.value = "Phone App";
+        input.value = ${JSON.stringify(name)};
         input.dispatchEvent(new Event("input", { bubbles: true }));
         return "null";
     `);
     await until(
         () =>
             inPage<boolean>(
-                `return JSON.stringify(!document.querySelector(".talaria-new button").disabled)`,
+                `return JSON.stringify(!document.querySelector(".talaria-new button[type=submit]").disabled)`,
             ),
         "the button to be ready",
     );
-    await inPage(`document.querySelector(".talaria-new button").click(); return "null"`);
-    await until(
-        async () =>
-            /\/s\/\d+/.test(await inPage<string>(`return JSON.stringify(location.pathname)`)),
-        "the coordinator to open",
-    );
-    const coordinator = app
-        .sessions()
-        .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"));
-
-    assert.ok(coordinator, "a coordinator in the project's folder");
-    assert.equal(
-        await inPage<string>(`return JSON.stringify(location.pathname)`),
-        `/s/${coordinator.id}`,
-    );
-
-    // Back on the page, from home, the project is listed.
-    await page.navigate(`${base}/`);
-    await until(() => has('.nav-ext[title="Projects"]'), "the Projects place in the sidebar");
-    await inPage(`document.querySelector('.nav-ext[title="Projects"]').click(); return "null"`);
-    await until(
-        async () =>
-            (await inPage<string>(
-                `return JSON.stringify(document.querySelector(".talaria-projects .talaria-name")?.textContent ?? "")`,
-            )) === "Phone App",
-        "the project in the list",
-    );
-    assert.equal(
-        await inPage<boolean>(
-            `return JSON.stringify(document.documentElement.scrollWidth <= window.innerWidth)`,
-        ),
-        true,
-        "nothing wider than the phone",
-    );
-
-    if (process.env.PI_TALARIA_SHOTS !== undefined) {
-        const shot = await page.screenshot({ fullPage: true });
-
-        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "listed.jpg"), shot.data, "base64");
-    }
-});
-
-test("the Projects page lists a project's threads by state", real, async () => {
-    const coordinator = app
-        .sessions()
-        .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"))!;
-    const lead = coordinator.id as unknown as ConversationId;
-
-    await say(app, lead, "hello");
-    const { session: done } = await app.linkedSessions.start(
-        lead,
-        { title: "Write the notes", message: "a task" },
-        "ui-review",
-    );
-    const { session: quiet } = await app.linkedSessions.start(
-        lead,
-        { title: "Count the files", message: "a task" },
-        "ui-idle",
-    );
-
-    await until(() => !app.isBusy(done) && !app.isBusy(quiet), "the threads to finish");
-    await app.harness.commit(async (tx) => {
-        (await tx.doc(ThreadReports)).items[String(done)] = {
-            status: "review",
-            note: "Look over the notes.",
-            at: Date.now(),
-        };
-    }, context);
-
-    await page.navigate(`${base}/`);
-    await until(() => has('.nav-ext[title="Projects"]'), "the Projects place in the sidebar");
-    await inPage(`document.querySelector('.nav-ext[title="Projects"]').click(); return "null"`);
-    await until(() => has(".talaria-review"), "the Ready for review group");
-    assert.deepEqual(
-        await inPage<string[]>(
-            `return JSON.stringify([...document.querySelectorAll(".talaria-group, .talaria-thread-title")].map((each) => each.textContent.trim()))`,
-        ),
-        [
-            "Ready for review",
-            "Write the notes",
-            "Idle",
-            "Count the files",
-            "Show project memory",
-            "Show your memory (kept by PiP)",
-        ],
-    );
-    // The project's memory opens in place, and says when it holds nothing yet.
     await inPage(
-        `[...document.querySelectorAll(".talaria-toggle")].find((each) => each.textContent.includes("project memory")).click(); return "null"`,
+        `document.querySelector(".talaria-new button[type=submit]").click(); return "null"`,
     );
-    await until(
-        async () =>
-            await inPage<boolean>(
-                `return JSON.stringify(document.querySelector(".talaria-memory-body")?.textContent.includes("No memory files yet.") === true)`,
+}
+
+test(
+    "the Projects page's New project sheet makes a project and opens its coordinator",
+    real,
+    async () => {
+        await openProjectsPage();
+        // No form under the list any more: New project opens a sheet.
+        assert.equal(await has(".talaria-new"), false);
+        assert.equal(await has(".talaria-card"), false);
+
+        if (process.env.PI_TALARIA_SHOTS !== undefined) {
+            const shot = await page.screenshot({ fullPage: true });
+
+            writeFileSync(join(process.env.PI_TALARIA_SHOTS, "empty.jpg"), shot.data, "base64");
+        }
+
+        await makeProject("Phone App");
+        await until(
+            async () =>
+                /\/s\/\d+/.test(await inPage<string>(`return JSON.stringify(location.pathname)`)),
+            "the coordinator to open",
+        );
+        const coordinator = app
+            .sessions()
+            .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"));
+
+        assert.ok(coordinator, "a coordinator in the project's folder");
+        assert.equal(
+            await inPage<string>(`return JSON.stringify(location.pathname)`),
+            `/s/${coordinator.id}`,
+        );
+        await until(async () => !(await has(".talaria-new")), "the sheet to close");
+    },
+);
+
+test(
+    "the Projects page shows every project as a card; a tap opens its coordinator",
+    real,
+    async () => {
+        const phone = app
+            .sessions()
+            .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"))!;
+        const lead = phone.id as unknown as ConversationId;
+
+        await say(app, lead, "hello");
+        const { session: done } = await app.linkedSessions.start(
+            lead,
+            { title: "Write the notes", message: "a task" },
+            "ui-review",
+        );
+        const { session: quiet } = await app.linkedSessions.start(
+            lead,
+            { title: "Count the files", message: "a task" },
+            "ui-idle",
+        );
+
+        await until(() => !app.isBusy(done) && !app.isBusy(quiet), "the threads to finish");
+        await app.harness.commit(async (tx) => {
+            (await tx.doc(ThreadReports)).items[String(done)] = {
+                status: "review",
+                note: "Look over the notes.",
+                at: Date.now(),
+            };
+        }, context);
+
+        // A second project, made from the page too: newest activity first.
+        await openProjectsPage();
+        await makeProject("Garden Notes");
+        await until(
+            () =>
+                app
+                    .sessions()
+                    .some((each) => each.cwd === join(root, "pip", "projects", "garden-notes")),
+            "the second project",
+        );
+        const garden = app
+            .sessions()
+            .find((each) => each.cwd === join(root, "pip", "projects", "garden-notes"))!;
+
+        await openProjectsPage();
+        await until(async () => (await cardNames()).length === 2, "both projects as cards");
+        assert.deepEqual(await cardNames(), ["Garden Notes", "Phone App"]);
+        // A card has a tile with the name's initial, and when it was last active; its threads stay in its Threads panel.
+        assert.equal(
+            await inPage<string>(
+                `return JSON.stringify(document.querySelector('.talaria-card[data-id="phone-app"] .talaria-card-tile').textContent.trim())`,
             ),
-        "the project's memory",
-    );
-    assert.equal(
-        await inPage<boolean>(
-            `return JSON.stringify(document.documentElement.scrollWidth <= window.innerWidth)`,
-        ),
-        true,
-        "nothing wider than the phone",
-    );
+            "P",
+        );
+        assert.match(
+            await inPage<string>(
+                `return JSON.stringify(document.querySelector('.talaria-card[data-id="phone-app"] .talaria-card-when').textContent.trim())`,
+            ),
+            /ago|just now/,
+        );
+        assert.equal(
+            await has(".talaria-projects .talaria-row, .talaria-projects .talaria-thread"),
+            false,
+        );
+        // The thread ready for review marks its project's card.
+        await until(
+            () => has('.talaria-card[data-id="phone-app"] .talaria-ready'),
+            "the review mark on the card",
+        );
 
-    if (process.env.PI_TALARIA_SHOTS !== undefined) {
-        const shot = await page.screenshot({ fullPage: true });
+        // Sort by name, and search.
+        await inPage(`document.querySelector(".talaria-projects-sort").click(); return "null"`);
+        await inPage(
+            `[...document.querySelectorAll(".talaria-sort-menu button")].find((each) => each.textContent.includes("Name")).click(); return "null"`,
+        );
+        await until(
+            async () => (await cardNames()).join() === "Garden Notes,Phone App",
+            "sorted by name",
+        );
+        await inPage(`document.querySelector(".talaria-projects-find").click(); return "null"`);
+        await until(() => has(".talaria-projects-search input"), "the search box");
+        await inPage(`
+        const input = document.querySelector(".talaria-projects-search input");
+        input.value = "phone";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return "null";
+    `);
+        await until(async () => (await cardNames()).join() === "Phone App", "the search's match");
+        assert.equal(
+            await inPage<boolean>(
+                `return JSON.stringify(document.documentElement.scrollWidth <= window.innerWidth)`,
+            ),
+            true,
+            "nothing wider than the phone",
+        );
 
-        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "threads.jpg"), shot.data, "base64");
-    }
-});
+        if (process.env.PI_TALARIA_SHOTS !== undefined) {
+            const shot = await page.screenshot({ fullPage: true });
+
+            writeFileSync(join(process.env.PI_TALARIA_SHOTS, "listed.jpg"), shot.data, "base64");
+        }
+
+        // The person's own memory (kept by PiP) opens in a sheet from the bar.
+        await inPage(`document.querySelector(".talaria-projects-memory").click(); return "null"`);
+        await until(
+            async () =>
+                await inPage<boolean>(
+                    `return JSON.stringify(document.querySelector(".talaria-memory-body")?.textContent.includes("No memory files yet.") === true)`,
+                ),
+            "the person's memory",
+        );
+        await inPage(
+            `document.querySelector(".sheet [aria-label='Close'], .sheet .close")?.click(); return "null"`,
+        );
+
+        // A tap on a card opens that project's coordinator.
+        await openProjectsPage();
+        await until(() => has('.talaria-card[data-id="phone-app"]'), "the card");
+        await inPage(
+            `document.querySelector('.talaria-card[data-id="phone-app"]').click(); return "null"`,
+        );
+        await until(
+            async () =>
+                (await inPage<string>(`return JSON.stringify(location.pathname)`)) ===
+                `/s/${phone.id}`,
+            "the coordinator to open",
+        );
+        assert.notEqual(garden.id, phone.id);
+    },
+);
 
 test(
     "On a desktop, the sidebar lists projects, and a thread leads back to its project",
@@ -224,9 +287,11 @@ test(
             await page.navigate(`${base}/`);
             await until(
                 async () =>
-                    (await inPage<string>(
-                        `return JSON.stringify(document.querySelector(".talaria-nav-row:not(.talaria-nav-pip) .talaria-nav-name")?.textContent ?? "")`,
-                    )) === "Phone App",
+                    (
+                        await inPage<string[]>(
+                            `return JSON.stringify([...document.querySelectorAll(".talaria-nav-row:not(.talaria-nav-pip) .talaria-nav-name")].map((each) => each.textContent))`,
+                        )
+                    ).includes("Phone App"),
                 "the project in the sidebar",
             );
             // The project's sessions stay out of the session list: the sidebar's project leads to them.
@@ -238,7 +303,7 @@ test(
             );
             await until(() => has(".talaria-nav .talaria-ready"), "the thread ready for review");
             await inPage(
-                `document.querySelector(".talaria-nav-row:not(.talaria-nav-pip)").click(); return "null"`,
+                `[...document.querySelectorAll(".talaria-nav-row:not(.talaria-nav-pip)")].find((each) => each.textContent.includes("Phone App")).click(); return "null"`,
             );
             await until(
                 async () =>
