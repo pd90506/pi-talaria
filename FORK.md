@@ -190,6 +190,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
 - **Upstream:** yes for `sessionStatus.open`, with #46.
 
+### Prompt cache: project state as turn notes (PR pending)
+
+- **What:** the `talaria-project` prompt section holds only rules that do not change. The coordinator's open threads and the project's memory index come as a turn note (`talaria-project`): the whole state on the first message and after a compaction that left no such note, then a note only when something changed (what changed, the whole thread list, and the new index when it changed). Threads get the project index the same way. Core: a `Turn` gets `previousNotes` (the annotator's notes in the active context), `snapshot`, and `context`; a note may be 32,000 characters.
+- **Why:** a change to the thread list or the index changed the system prompt, and the provider rewrote the cache of the whole conversation: the coordinator's cache hit was about 51%.
+- **Files:** `talaria-projects.ts`; core `turn-notes.ts`, `types/pocket.d.ts`, `docs/extensions/turn-notes.md`, `docs/extensions/reference/host.md`.
+- **Kind:** Extension (C6) for the notes; Core extension point (C7) for `previousNotes` and `snapshot` in `Turn`, with Projects as its user (C15).
+- **Sync:** `turn-notes.ts`.
+- **Upstream:** yes for `previousNotes`, `snapshot`, and `context` in `Turn` (general: any annotator that notes only changes); needs nothing more.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)

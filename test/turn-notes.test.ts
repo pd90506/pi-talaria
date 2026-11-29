@@ -269,3 +269,47 @@ test("the time-gap example notes a gap of 2 days, and a restart keeps the note, 
     assert.equal((await notes(id)).length, 1);
     assert.equal(inUserMessages(requests.at(-1)!, "About 2 days have passed"), 1);
 });
+
+test("an annotator reads its own notes the model still has, oldest first: after a compaction, only those it kept", async () => {
+    const seen: string[][] = [];
+    const other = app.turnNotes.add("x.other", () => "other note");
+    const stop = app.turnNotes.add("x.counter", (turn) => {
+        seen.push([...turn.previousNotes]);
+
+        return `note ${turn.previousNotes.length + 1}`;
+    });
+
+    try {
+        const id = await newSession(app);
+        const settings = app.settings.getCompactionSettings;
+
+        app.settings.getCompactionSettings = () =>
+            ({ enabled: true, reserveTokens: 16384, keepRecentTokens: 50 }) as never;
+
+        const send = async (text: string) => {
+            const sent = await app.commands.submit(id, owner(app), {
+                text: `${text} ${"words ".repeat(100)}`,
+                requestId: crypto.randomUUID(),
+            });
+
+            await (await app.harness.submission(sent.submissionId, context))!.wait(context);
+        };
+
+        await send("one");
+        await send("two");
+        await send("three");
+        await app.commands.compact(id, owner(app), undefined);
+        await until(
+            async () => (await entries(id)).some((entry) => entry.kind === "pi.compaction"),
+            "the compaction",
+        );
+        app.settings.getCompactionSettings = settings;
+        await send("four");
+
+        // Only its own notes, not another annotator's; a compaction keeps only those in the messages it keeps.
+        assert.deepEqual(seen, [[], ["note 1"], ["note 1", "note 2"], ["note 3"]]);
+    } finally {
+        stop();
+        other();
+    }
+});

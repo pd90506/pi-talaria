@@ -404,7 +404,7 @@ annotateTurns(name: string, annotate: TurnAnnotator): () => void;
 
 Since 0.30.0 · Experimental
 
-Adds a note for the model right after a person's message, as a separate entry of the transcript. `annotate` gets the [`Turn`](#turn) and returns the note's text, or `undefined` for none. Pi Pocket stores the note in the same commit as the message, and never computes it again. The model reads `Note from extension <name>:` and a line break before the text. Only a message placed at once gets notes: Pi does not work in the session, and nothing is queued. A queued message, an Interrupt, a scheduled message, and PiP's own conversation get none. The annotators of all modules have 2 seconds together; one that is late, throws, or returns more than 4,000 characters adds nothing, and the session shows a warning. `name` is 1 to 60 letters, digits, `.`, `_`, `:`, or `-`, and the transcript shows it with each note. Pass the returned function to `web.onDispose`. See [Turn notes](../turn-notes.md).
+Adds a note for the model right after a person's message, as a separate entry of the transcript. `annotate` gets the [`Turn`](#turn) and returns the note's text, or `undefined` for none. Pi Pocket stores the note in the same commit as the message, and never computes it again. The model reads `Note from extension <name>:` and a line break before the text. Only a message placed at once gets notes: Pi does not work in the session, and nothing is queued. A queued message, an Interrupt, a scheduled message, and PiP's own conversation get none. The annotators of all modules have 2 seconds together; one that is late, throws, or returns more than 32,000 characters adds nothing, and the session shows a warning. `name` is 1 to 60 letters, digits, `.`, `_`, `:`, or `-`, and the transcript shows it with each note. Pass the returned function to `web.onDispose`. See [Turn notes](../turn-notes.md).
 
 ## Notices and text
 
@@ -884,13 +884,16 @@ interface Turn {
     readonly text: string;
     readonly at: number;
     readonly previousActivityAt?: number;
+    readonly previousNotes: readonly string[];
+    readonly snapshot: DocumentReader["snapshot"];
+    readonly context: Context;
     readonly signal: AbortSignal;
 }
 ```
 
 Since 0.30.0 · Experimental
 
-One person's message, before Pi answers it: its session, the person's id, what sent it for them (`via`, when it is not their own typing), their words as stored (hidden values hidden, attachments left out), and when it came. `previousActivityAt` is the newest time of a message, an answer, or a tool result among the session's last 32 entries, also from before a reset. It is `undefined` when there is none. `signal` aborts when the time for annotators ends.
+One person's message, before Pi answers it: its session, the person's id, what sent it for them (`via`, when it is not their own typing), their words as stored (hidden values hidden, attachments left out), and when it came. `previousActivityAt` is the newest time of a message, an answer, or a tool result among the session's last 32 entries, also from before a reset. It is `undefined` when there is none. `previousNotes` (since 0.31.0) are this annotator's notes that the model still reads (from the newest compaction or reset on, with those in the messages a compaction kept), oldest first; empty on a session's first message and after a reset. `snapshot` and `context` (since 0.31.0) read documents, as a command's do. `signal` aborts when the time for annotators ends.
 
 ### `TurnAnnotator`
 
@@ -900,7 +903,7 @@ type TurnAnnotator = (turn: Turn) => string | undefined | Promise<string | undef
 
 Since 0.30.0 · Experimental
 
-Gives the text of a note for one turn, at most 4,000 characters, or `undefined` for no note. Pi Pocket trims the text; an empty text is no note.
+Gives the text of a note for one turn, at most 32,000 characters, or `undefined` for no note. Pi Pocket trims the text; an empty text is no note.
 
 ### `BrowserTarget`
 
