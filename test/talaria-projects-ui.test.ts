@@ -408,14 +408,16 @@ test(
             await page.setViewport(viewport);
             await page.navigate(`${base}/s/${coordinator.id}`);
 
-            if (viewport === PHONE) {
-                await until(() => has(".linked-message"), "the coordinator's transcript");
-                await inPage(
-                    `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project"); return "null"`,
-                );
-            }
+            // On a phone the panel does not open by itself: open it, again until it shows (the app may still load).
+            await until(async () => {
+                if (viewport === PHONE && !(await has(".ext-panel"))) {
+                    await inPage(
+                        `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project"); return "null"`,
+                    );
+                }
 
-            await until(() => has(".ext-panel .talaria-row"), "the threads in the panel");
+                return has(".ext-panel .talaria-row");
+            }, "the threads in the panel");
 
             // What waits on the person first, then the quiet ones; the note, else its newest words, under the title.
             const listed = await rows();
