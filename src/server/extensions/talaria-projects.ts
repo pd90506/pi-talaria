@@ -3,7 +3,6 @@
  * (linked sessions) in the project's folders and gets their reports.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { arr, bool, num, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
@@ -23,6 +22,7 @@ import type { Turn } from "../turn-notes.ts";
 import type { PrWatch } from "../docs.ts";
 import type { SessionMessage } from "../session-messages.ts";
 import { PROJECTS_PIP_EXTENSION } from "../pip.ts";
+import { expandHome, inPipCopy, pipRoot } from "../talaria-pip.ts";
 import { literal } from "../tool-schema.ts";
 import { parseRepo, runGh } from "../github.ts";
 import {
@@ -231,21 +231,7 @@ const FLAGGED: Partial<Record<ThreadState, string>> = {
     "pr-closed": "PR closed without a merge",
 };
 
-/** Where pip keeps its folders: `PI_TALARIA_PIP_DIR`, or `~/pip`. */
-export function pipRoot(): string {
-    const given = process.env.PI_TALARIA_PIP_DIR?.trim();
-
-    return given ? resolve(expandHome(given)) : join(homedir(), "pip");
-}
-
-/** `~` and `~/…` as the home folder; other paths as they are. */
-function expandHome(path: string): string {
-    if (path === "~") {
-        return homedir();
-    }
-
-    return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-}
+export { pipRoot };
 
 /** Whether `path` is `folder` or inside it. */
 function within(path: string, folder: string): boolean {
@@ -274,7 +260,8 @@ export function projectAt(cwd: string | undefined): ProjectAt | undefined {
     }
 
     const projects = join(pipRoot(), "projects");
-    const folder = resolve(cwd);
+    // In a dev instance, a folder the copied data names in the real pip folder is its copy's.
+    const folder = inPipCopy(cwd);
     const rel = relative(projects, folder);
 
     if (
@@ -586,7 +573,7 @@ const ownerMemory = (): string => personalMemory({ id: "", owner: true });
 
 /** A project's memory, which its coordinator and threads keep. */
 export const projectMemory = (project: { folder: string }): string =>
-    join(project.folder, "memory");
+    join(inPipCopy(project.folder), "memory");
 
 /** A level's index as the prompt carries it. */
 function indexBlock(level: "personal" | "project", folder: string): string {
@@ -994,6 +981,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                 return {
                     ...project,
+                    folder: inPipCopy(project.folder),
                     threads,
                     name: file?.name ?? project.name,
                     folders: file?.folders ?? [],
@@ -1035,7 +1023,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 request.params.id ?? ""
             ];
 
-            if (record === undefined || projectAt(record.folder) === undefined) {
+            const found = record === undefined ? undefined : projectAt(record.folder);
+
+            if (record === undefined || found === undefined) {
                 throw web.error(404, "There is no such project.");
             }
 
@@ -1058,7 +1048,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 await request.configureSession(record.coordinator, models.coordinator);
             }
 
-            updateProjectJson(record.folder, (json) => {
+            // The folder projectAt found: in a dev instance, the copy's, never the real one.
+            updateProjectJson(found.folder, (json) => {
                 if (Object.keys(models).length === 0) {
                     delete json.models;
                 } else {
