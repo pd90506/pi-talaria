@@ -36,6 +36,8 @@ import {
     setCurrent,
     slotDir,
     slotOf,
+    stableAppRoot,
+    stablePath,
     snapshotDatabase,
     writeSource,
     writeTrial,
@@ -148,6 +150,29 @@ test("a slot holds one commit's files, read-only, with the checkout's packages c
     assert.equal(isSlotRoot(dir), true);
     assert.equal(slotOf(dir), info.id);
     assert.equal(slotOf(repo), undefined);
+});
+
+test("prompts name a slot by the link to the running release, which follows the slot", (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "talaria-stable-root-"));
+
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+    const slots = join(dir, "releases", "slots");
+    const one = join(slots, "aaaaaaaaaaaa");
+    const two = join(slots, "bbbbbbbbbbbb");
+
+    mkdirSync(join(one, "docs"), { recursive: true });
+    mkdirSync(join(two, "docs"), { recursive: true });
+    writeFileSync(join(two, "docs", "index.md"), "two");
+
+    const link = join(dir, "releases", "running");
+
+    assert.equal(stableAppRoot(one), link);
+    assert.equal(stableAppRoot(two), link);
+    assert.equal(readFileSync(join(link, "docs", "index.md"), "utf8"), "two");
+    assert.equal(stablePath(two, join(two, "docs", "index.md")), join(link, "docs", "index.md"));
+    assert.equal(stablePath(two, "/elsewhere/x.md"), "/elsewhere/x.md");
+    assert.equal(stableAppRoot(dir), dir, "a checkout is named as it is");
 });
 
 test("slots with the same lock share packages; a new lock installs its own", (t) => {

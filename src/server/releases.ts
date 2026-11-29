@@ -117,6 +117,56 @@ export function isSlotRoot(appRoot: string): boolean {
     );
 }
 
+/** The link beside `slots/` that names the slot this server runs: `releases/running`. */
+export const RUNNING_LINK = "running";
+
+/**
+ * Where the code this server runs is, as prompts name it: for a slot, the link `releases/running`, which this call
+ * points at the slot, so the path in a prompt stays the same from one release to the next and the provider's prompt
+ * cache holds across an update; otherwise, or when the link cannot be made, the folder itself.
+ */
+export function stableAppRoot(appRoot: string): string {
+    const root = resolve(appRoot);
+
+    if (!isSlotRoot(root)) {
+        return root;
+    }
+
+    const link = join(dirname(dirname(root)), RUNNING_LINK);
+
+    try {
+        let current: string | undefined;
+
+        try {
+            current = resolve(dirname(link), readlinkSync(link));
+        } catch {
+            current = undefined;
+        }
+
+        if (current !== root) {
+            const temp = `${link}.tmp-${String(process.pid)}`;
+
+            rmSync(temp, { force: true });
+            symlinkSync(root, temp);
+            renameSync(temp, link);
+        }
+
+        return link;
+    } catch {
+        return root;
+    }
+}
+
+/** A path inside the running code, under `stableAppRoot` when it lies in `appRoot`. */
+export function stablePath(appRoot: string, path: string): string {
+    const root = resolve(appRoot);
+    const full = resolve(path);
+
+    return full === root || full.startsWith(`${root}/`)
+        ? join(stableAppRoot(root), full.slice(root.length))
+        : full;
+}
+
 /** A slot that is complete: its folder, its server, and its record are there. */
 export function slotReady(data: string, id: string): boolean {
     return (
