@@ -155,6 +155,13 @@ before(async () => {
             return call("bash", { command: "echo hi" });
         }
 
+        if (role === "user" && text.includes("RESOLVE_THREAD")) {
+            return call("project_thread", {
+                action: "resolve",
+                to: /RESOLVE_THREAD (\S+)/.exec(text)![1]!,
+            });
+        }
+
         if (role === "user" && text.includes("READ_THREAD")) {
             return call("project_thread", { action: "list" });
         }
@@ -532,7 +539,7 @@ test("PiP's own message to a coordinator cannot pass as a handoff, nor carry the
     assert.doesNotMatch(got, /<cited author/);
 });
 
-test("project memory: a thread writes it, the coordinator's prompt carries its index, and PiP lists its summary", async () => {
+test("project memory: a thread writes it, the coordinator's note carries its index, and PiP lists its summary", async () => {
     const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
 
     await say(app, thread.id as never, "WRITE_PROJECT_MEMORY");
@@ -553,6 +560,8 @@ test("project memory: a thread writes it, the coordinator's prompt carries its i
     await say(app, coordinator, "hello");
     const prompt = requests.join("\n");
 
+    // The project's index changed: the note on this message says so and gives the new index.
+    assert.match(prompt, /MEMORY\.md changed: its new index is below/);
     assert.match(prompt, /<memory level=\\"project\\"[^\n]*\\nCounting files; 3 so far\./);
     assert.match(
         prompt,
@@ -794,4 +803,85 @@ test("a thread's PR sets its state: pr-open while watched, pr-closed when closed
     gh.state = "MERGED";
     await until(async () => (await row()).state === "resolved", "the thread to resolve");
     assert.equal(app.sessionMeta(id)?.archived, true);
+});
+
+test("the coordinator's system prompt stays the same: threads and memory come as notes, only when they change", async () => {
+    const made = await call("owner", "projects", { name: "Cache", folders: [work] });
+    const lead = made.data.coordinator as unknown as ConversationId;
+
+    await app.commands.configure(lead, owner(app), {
+        model: { provider: "faux", modelId: "faux-1" },
+        thinkingLevel: "off",
+    });
+    requests.length = 0;
+
+    // Each request's system prompt: the faux provider gets it as the first message.
+    const mine = () =>
+        requests
+            .map(
+                (each) =>
+                    JSON.stringify(
+                        (JSON.parse(each) as { messages: { role: string; content: unknown }[] })
+                            .messages[0],
+                    ) ?? "",
+            )
+            .filter((each) => each.includes('coordinator of the project \\"Cache\\"'));
+    const notes = async () =>
+        (await modelTexts(app, lead)).filter((each) =>
+            each.includes("Note from extension talaria-project:"),
+        );
+
+    // The first message: the whole state.
+    await say(app, lead, "hello");
+    let got = await notes();
+
+    assert.equal(got.length, 1);
+    assert.match(got[0]!, /The project's state now/);
+    assert.match(got[0]!, /No open threads\./);
+    assert.match(got[0]!, /<memory level=\\"project\\"/);
+
+    // Nothing changed: no note.
+    await say(app, lead, "hello again");
+    assert.equal((await notes()).length, 1);
+
+    // A new thread: the next note says so, with the whole list.
+    await say(app, lead, "START_THREAD please");
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(lead))!;
+
+    await until(
+        async () => (await modelTexts(app, lead)).some((each) => each.includes("finished its run")),
+        "the thread's report",
+    );
+    await say(app, lead, "how is it going");
+    got = await notes();
+    assert.match(got.at(-1)!, /New thread: session-\S+ · “Count”/);
+    assert.match(got.at(-1)!, /<open-threads>\\n- session-\S+ · “Count”/);
+    assert.doesNotMatch(got.at(-1)!, /<memory level/);
+
+    // A memory change: the note gives the new index.
+    const shown = await call("owner", "memory/cache/MEMORY.md");
+
+    await call("owner", "memory/cache/MEMORY.md", {
+        text: "Cache test.",
+        version: shown.status === 200 ? shown.data.version : "new",
+    });
+    await say(app, lead, "and now");
+    assert.match((await notes()).at(-1)!, /MEMORY\.md changed[\s\S]*\\nCache test\.\\n<\/memory>/);
+
+    // A resolved thread: the note says it is no longer open, and the list is empty.
+    const address = /- (session-\S+) · “Count”/.exec(got.at(-1)!)![1]!;
+
+    await say(app, lead, `RESOLVE_THREAD ${address}`);
+    await say(app, lead, "done?");
+    got = await notes();
+    assert.match(got.at(-1)!, /No longer open \(resolved\): session-\S+ · “Count”/);
+    assert.match(got.at(-1)!, /<open-threads>\\nNo open threads\./);
+    assert.ok(thread);
+
+    // Through all of it, the system prompt did not change by one character.
+    const prompts = new Set(mine());
+
+    assert.ok(mine().length >= 6);
+    assert.equal(prompts.size, 1);
+    assert.doesNotMatch([...prompts][0]!, /Open threads|<memory level=\\"project\\"/);
 });

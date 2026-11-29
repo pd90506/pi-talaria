@@ -43,7 +43,14 @@ export function lastText(context: { messages: readonly { role: string; content: 
     role: string;
     text: string;
 } {
-    const last = context.messages.findLast((message) => message.role !== "system")!;
+    // A project's note on a message (talaria-project) is not what the scripts answer: the message before it is.
+    const last = context.messages.findLast(
+        (message) =>
+            message.role !== "system" &&
+            !/^\[\{"type":"text","text":"Note from extension talaria-project:/.test(
+                JSON.stringify(message.content),
+            ),
+    )!;
     const content =
         typeof last.content === "string"
             ? [{ type: "text", text: last.content }]
