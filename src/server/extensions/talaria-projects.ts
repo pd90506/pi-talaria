@@ -600,7 +600,9 @@ function indexBlock(level: "personal" | "project", folder: string): string {
 
 /** A level's memory index a project note gave, as {@link indexBlock} wrote it; undefined when it gave none. */
 function memoryOfNote(note: string, level: "personal" | "project" = "project"): string | undefined {
-    return new RegExp(`<memory level="${level}"[^>]*>\\n[\\s\\S]*?\\n<\\/memory>`, "u").exec(note)?.[0];
+    return new RegExp(`<memory level="${level}"[^>]*>\\n[\\s\\S]*?\\n<\\/memory>`, "u").exec(
+        note,
+    )?.[0];
 }
 
 /** The open threads a project note listed, one line each; undefined when it listed none. */
@@ -1364,12 +1366,14 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         // Spaces, the width of a character, and look-alike punctuation are not the person's words: a model copying
         // Chinese often adds a space before a Latin word, or turns a full-width comma half-width.
         const flat = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "");
+
         const entry = (source: SessionMessage, words: string) => {
             const name = source.from === undefined ? "" : ` name="${attribute(source.from)}"`;
             const at = source.at === undefined ? "" : ` at="${new Date(source.at).toISOString()}"`;
 
             return `<cited author="user"${name}${at}>\n${untagged(words)}\n</cited>`;
         };
+
         // The person's newest messages, whole and as they typed them (attachments' paths too), oldest first.
         const whole = typed
             .filter((each) => each.kind === "person")
@@ -1648,12 +1652,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             const handoffs = async () =>
                 (await api.snapshot(Handoffs, context))?.items[String(source)] ?? [];
             const quoted = async () =>
-                cite(
-                    source,
-                    args.quotes,
-                    async () => handoffWords(await handoffs()),
-                    args.cite,
-                );
+                cite(source, args.quotes, async () => handoffWords(await handoffs()), args.cite);
 
             if (args.action === "pip") {
                 const records = await handoffs();
@@ -1754,6 +1753,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     },
                     key,
                 );
+
                 await offerHelpers(api, context, session);
 
                 const cwd = host.cwdOf(session);
