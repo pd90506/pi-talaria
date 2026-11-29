@@ -23,8 +23,10 @@ const FORK = new Set([
     "search_history",
     "dev_instance",
     "react",
+    "decision",
 ]);
-const FORK_LIMIT = 8_000;
+/** Raised from 8,000 for the decision card (its tool and guide) and project_thread's checklist and title. */
+const FORK_LIMIT = 9_500;
 
 type Tool = { name: string; description: string; parameters: unknown };
 type System = { sections?: Record<string, string>; toolsAdded?: Tool[] };
