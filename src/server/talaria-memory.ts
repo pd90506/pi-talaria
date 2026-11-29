@@ -23,6 +23,8 @@ export const INDEX_FILE = "MEMORY.md";
 /** How much of the index the prompt carries: the first 200 lines or 25 KB, whichever comes first. */
 export const INDEX_LINES = 200;
 export const INDEX_BYTES = 25_000;
+/** An index line's length at most: one line says what a file holds, or where the project stands, not its history. */
+export const INDEX_LINE_CHARS = 300;
 /** A topic file's size at most: past it, split it or summarize it. */
 export const FILE_BYTES = 4_096;
 /** Files in one level's memory, at most. */
@@ -126,6 +128,17 @@ export function writeMemory(
     if (Buffer.byteLength(body) > limit) {
         throw new Error(
             `${file} would be ${String(Buffer.byteLength(body))} bytes; ${String(limit)} at most. ${file === INDEX_FILE ? "Keep one short line for each file." : "Split it by subject, or summarize it."}`,
+        );
+    }
+
+    const long =
+        file === INDEX_FILE
+            ? body.split("\n").findIndex((line) => [...line].length > INDEX_LINE_CHARS)
+            : -1;
+
+    if (long >= 0) {
+        throw new Error(
+            `Line ${String(long + 1)} of ${INDEX_FILE} is over ${String(INDEX_LINE_CHARS)} characters. Each line is one short sentence: where the project stands, or what one file holds. Put details in a topic file, and leave out what git history and pull requests already keep.`,
         );
     }
 
