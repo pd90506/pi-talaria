@@ -108,7 +108,11 @@ test("Only mode declares codemode, tool search, and the tools with cards, and li
     assert.match(sections.codemode!, /^<codemode>\nYour other tools are not declared/);
     assert.match(sections.codemode!, /## read\n.*\nParameters \(JSON Schema\): \{/);
     // Past the budget, a drop-in installed later is listed by name.
-    assert.match(sections.codemode!, /\nAlso callable, not listed: late_tool\n/);
+    // (project_thread, the largest, may be past it too: it is a project's tool, and this is no project.)
+    assert.match(
+        sections.codemode!,
+        /\nAlso callable, not listed: (?:project_thread, )?late_tool\n/,
+    );
     assert.match(sections.deferred_tools!, /- browser:/, "waiting tools still wait");
     assert.doesNotMatch(sections.codemode!, /\bbrowser\b/, "a waiting tool is not listed");
 });

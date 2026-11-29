@@ -236,6 +236,15 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Sync:** `linked-sessions.ts` (`watch`, `#tidy`, `send`), `prompt.ts` (`docs`), `projection.ts` (`projectStats`).
 - **Upstream:** yes for the stable code path and the status line's recent rate; maybe for the report rule (it keys on `thread`).
 
+### Decision cards, checklists, and thread titles, as Claude Projects has them (this PR)
+
+- **What:** the `decision` tool (a card that does not wait: one question, 2 to 4 options with what each does, a recommended one and why; the choice comes back as a `[via decision card]` message; `decision close` takes a card down), `ask` off in a coordinator; `project_thread checklist` (a thread's progress, shown on its row and above its conversation in the Threads panel) and `project_thread title` (rename a thread), with Claude's rules for titles and checklists in the prompts.
+- **Why:** a gap list against Claude Projects (2026-11-29): `ask` held a coordinator for hours, with every thread report waiting behind it; threads had no visible progress; titles had no rules and could not change.
+- **Files:** `src/server/extensions/ask.ts`, `plan.ts`, `reload.ts` (`decision` in the built-in tools), `talaria-projects.ts` (+ `index.js`, `style.css`), `docs/features.md`, `docs/map.md`, tests `decision.test.ts`, `talaria-projects.test.ts`, `talaria-projects-ui.test.ts`.
+- **Kind:** Extension, C6: the decision card uses `host.ask` from a background task of its own and `host.inbox`; the checklist and titles are in the Projects module (titles written to core's `SessionsDoc`, as a rename by the person would). No data version change: new document kinds only, which older releases ignore.
+- **Sync:** `reload.ts`, `plan.ts`.
+- **Upstream:** maybe for `decision` (general, no fork names).
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)

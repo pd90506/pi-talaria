@@ -659,9 +659,56 @@ export default function setup(pocket) {
         </svg>`;
     }
 
-    /** One thread in the panel: its mark, title, and when; under it, its note or its newest words; its PR. */
+    /** A checklist in a line: how many steps are done, and the one in progress (or the next). */
+    function checklistLine(list) {
+        const done = list.steps.filter((each) => each.state === "done").length;
+        const now =
+            list.steps.find((each) => each.state === "doing") ??
+            list.steps.find((each) => each.state === "todo");
+
+        return `${done}/${list.steps.length}${now ? ` · ${now.text}` : ""}`;
+    }
+
+    /** A thread's checklist, as it posted it: its header, then each step with its mark. Folds to its line. */
+    function ChecklistCard({ list }) {
+        const [open, setOpen] = useState(true);
+        const MARKS = { done: "✓", doing: "✱", todo: "○" };
+
+        return html`<div class="talaria-checklist" data-open=${open ? "true" : "false"}>
+            <button
+                type="button"
+                class="talaria-checklist-head"
+                aria-expanded=${open}
+                onClick=${() => setOpen(!open)}
+            >
+                <span class="talaria-checklist-title">${list.header || "Progress"}</span>
+                <span class="talaria-checklist-count"
+                    >${checklistLine({ steps: list.steps }).split(" · ")[0]}</span
+                >
+            </button>
+            ${
+                open &&
+                html`<ol class="talaria-checklist-steps">
+                    ${list.steps.map(
+                        (step, at) =>
+                            html`<li key=${at} data-state=${step.state}>
+                                <span class="talaria-checklist-mark" aria-hidden="true"
+                                    >${MARKS[step.state]}</span
+                                >
+                                <span>${step.text}</span>
+                            </li>`,
+                    )}
+                </ol>`
+            }
+        </div>`;
+    }
+
+    /** One thread in the panel: its mark, title, and when; under it, its note, its checklist, or its newest words; its PR. */
     function ThreadRow({ thread, current, open }) {
-        const line = thread.note ?? thread.preview;
+        const line =
+            thread.note ??
+            (thread.checklist && !thread.resolved ? checklistLine(thread.checklist) : undefined) ??
+            thread.preview;
         const pr = thread.pr ?? /^PR #(\d+)/.exec(thread.note ?? "")?.[1];
 
         return html`<button
@@ -1111,6 +1158,7 @@ export default function setup(pocket) {
                     </div>`
                 }
             </div>
+            ${!helper && thread.checklist && html`<${ChecklistCard} list=${thread.checklist} />`}
             <iframe
                 key=${shown.id}
                 class="talaria-thread-frame"
@@ -1466,6 +1514,8 @@ export default function setup(pocket) {
             reopen: "reopen thread",
             coordinator: "message the coordinator",
             status: "set status",
+            checklist: "update checklist",
+            title: "rename thread",
         };
 
         pocket.toolCall({
@@ -1474,8 +1524,17 @@ export default function setup(pocket) {
             label: (args) => LABELS[args.action] ?? "threads",
             subject: (args) =>
                 [
-                    args.action === "start" ? words(args.title) : words(args.to),
-                    words(args.message) || words(args.note),
+                    args.action === "start" || (args.action === "title" && !args.to)
+                        ? words(args.title)
+                        : words(args.to),
+                    args.action === "checklist"
+                        ? (words(args.text)
+                              .split("\n")
+                              .find((line) => /^\s*✱/.test(line))
+                              ?.trim() ?? "")
+                        : args.action === "title" && args.to
+                          ? words(args.title)
+                          : words(args.message) || words(args.note),
                 ]
                     .filter((part) => part !== "")
                     .join(" · "),

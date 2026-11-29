@@ -10,7 +10,7 @@ import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { ThreadReports } from "../src/server/extensions/talaria-projects.ts";
+import { Checklists, ThreadReports } from "../src/server/extensions/talaria-projects.ts";
 import { createHandler } from "../src/server/http.ts";
 
 process.env.PI_TALARIA_PIP_DIR = join(root, "pip");
@@ -515,6 +515,17 @@ test(
             );
 
         await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
+        await app.harness.commit(async (tx) => {
+            (await tx.doc(Checklists)).items[String(thread.id)] = {
+                header: "Write the notes",
+                steps: [
+                    { state: "done", text: "Read the changes" },
+                    { state: "doing", text: "Draft the notes" },
+                    { state: "todo", text: "Check the links" },
+                ],
+                at: Date.now(),
+            };
+        }, context);
 
         try {
             await page.navigate(`${base}/s/${coordinator.id}`);
@@ -553,6 +564,19 @@ test(
                     `return JSON.stringify(document.querySelector(".talaria-thread-frame").contentDocument.querySelector(".composer textarea").placeholder)`,
                 ),
                 "Steer this thread…",
+            );
+            // Its checklist shows above its conversation, as Claude's threads show theirs: the count, then each step.
+            assert.deepEqual(
+                await inPage<string[]>(
+                    `return JSON.stringify([...document.querySelectorAll(".talaria-thread-view .talaria-checklist li")].map((each) => each.textContent.replace(/\\s+/g, " ").trim()))`,
+                ),
+                ["✓Read the changes", "✱Draft the notes", "○Check the links"],
+            );
+            assert.equal(
+                await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".talaria-checklist-count").textContent)`,
+                ),
+                "1/3",
             );
             assert.equal(await frameHas(".sidebar .side-nav"), false, "no sidebar in the frame");
             assert.equal(await frameHas(".topbar"), false, "no top bar in the frame");

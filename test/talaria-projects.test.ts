@@ -171,6 +171,18 @@ before(async () => {
             return call("bash", { command: "echo hi" });
         }
 
+        if (role === "user" && text.includes("ASK_AND_WAIT")) {
+            return call("ask", {
+                questions: [
+                    {
+                        header: "Repo",
+                        question: "Which checkout?",
+                        options: [{ label: "This one" }, { label: "A clone" }],
+                    },
+                ],
+            });
+        }
+
         if (role === "user" && text.includes("RESOLVE_THREAD")) {
             return call("project_thread", {
                 action: "resolve",
@@ -197,6 +209,25 @@ before(async () => {
                 action: "status",
                 status: "review",
                 note: "Look over the count.",
+            });
+        }
+
+        if (role === "user" && text.includes("POST_CHECKLIST")) {
+            return call("project_thread", {
+                action: "checklist",
+                text: "Count the files\n\n✓ List the folder\n✱ Count them\n○ Report",
+            });
+        }
+
+        if (role === "user" && text.includes("RENAME_SELF")) {
+            return call("project_thread", { action: "title", title: "Count project files" });
+        }
+
+        if (role === "user" && text.includes("RENAME_THREAD")) {
+            return call("project_thread", {
+                action: "title",
+                to: /RENAME_THREAD (\S+)/.exec(text)![1]!,
+                title: "Count",
             });
         }
 
@@ -381,6 +412,13 @@ test("the coordinator cannot pass off its own words as the person's, nor run com
         (await modelTexts(app, coordinator)).join("\n"),
         /bash is off in a project's coordinator/,
     );
+
+    // A card that waits would hold every thread's report: the coordinator puts decisions on decision cards.
+    await say(app, coordinator, "ASK_AND_WAIT");
+    assert.match(
+        (await modelTexts(app, coordinator)).join("\n"),
+        /ask is off in a project's coordinator: it waits/,
+    );
 });
 
 test("the coordinator reads a thread's messages, and a thread messages its coordinator", async () => {
@@ -467,6 +505,50 @@ test("a thread says it is ready for review: the coordinator's list and the Proje
     assert.equal(row.state, "review");
     assert.equal(row.note, "Look over the count.");
 });
+
+test("a thread posts its checklist and renames itself; the coordinator renames it back", async () => {
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+
+    const row = async () => {
+        const listed = await call("owner", "projects");
+
+        return (listed.data.projects as { id: string; threads: Record<string, unknown>[] }[])
+            .find((each) => each.id === "my-app")!
+            .threads.find((each) => each.id === thread.id)!;
+    };
+
+    await say(app, thread.id as never, "POST_CHECKLIST");
+    assert.match(
+        (await modelTexts(app, thread.id as never)).join("\n"),
+        /Checklist updated: 1\/3 · Count them/,
+    );
+    assert.deepEqual((await row()).checklist, {
+        header: "Count the files",
+        steps: [
+            { state: "done", text: "List the folder" },
+            { state: "doing", text: "Count them" },
+            { state: "todo", text: "Report" },
+        ],
+        at: ((await row()).checklist as { at: number }).at,
+    });
+
+    await say(app, thread.id as never, "RENAME_SELF");
+    assert.equal((await row()).title, "Count project files");
+
+    const address = /(session-\S+) · “Count project files”/.exec(
+        (await linkedList()).join("\n"),
+    )?.[1];
+
+    assert.ok(address, "the coordinator lists it by its new title");
+    await say(app, coordinator, `RENAME_THREAD ${address}`);
+    assert.equal((await row()).title, "Count");
+});
+
+async function linkedList(): Promise<string[]> {
+    await say(app, coordinator, "LIST_THREADS");
+
+    return modelTexts(app, coordinator);
+}
 
 test("PiP hands a topic to a project: the person's words copied as theirs, which the coordinator may quote, and read back", async () => {
     const pip = await app.pip.ensure(owner(app));
