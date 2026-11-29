@@ -2689,6 +2689,7 @@ defineItem("status", {
 });
 
 const cacheRate = () => store.state.view.stats?.cacheRate;
+const cacheRateTotal = () => store.state.view.stats?.cacheRateTotal;
 
 defineItem("status", {
     id: "core:cache",
@@ -2701,7 +2702,11 @@ defineItem("status", {
         </span>`,
     detail: () =>
         cacheRate() !== undefined &&
-        `${Math.round(cacheRate() * 100)}% of the input came from the cache`,
+        `${Math.round(cacheRate() * 100)}% of the input of the latest responses came from the cache${
+            cacheRateTotal() === undefined
+                ? ""
+                : ` (${Math.round(cacheRateTotal() * 100)}% over the whole conversation)`
+        }`,
 });
 
 /**
