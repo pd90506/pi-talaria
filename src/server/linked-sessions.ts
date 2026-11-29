@@ -1297,6 +1297,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             }
         }
 
+        await this.#rebranch(id);
         await this.#deliver(source, id, user, request.message, request.steer !== false, token, () =>
             // Whom it acts for is kept before it is sent: someone else writing there later changes nothing on a repeat.
             app.harness.commit(async (tx) => {
@@ -1316,6 +1317,49 @@ export class LinkedSessions implements LinkedSessionsApi {
         );
 
         return { answers: this.#leads(source, id) };
+    }
+
+    /**
+     * A new worktree and branch for a thread whose merged one was removed (`rebranch`), from the folder it went back to,
+     * before work reaches it: the thread goes on with its history, on a fresh branch from that folder's commit. A
+     * folder that is not a git checkout leaves it where it is.
+     */
+    async #rebranch(id: ConversationId): Promise<void> {
+        const app = this.#app;
+        const meta = app.sessionMeta(id);
+
+        if (meta?.rebranch !== true || meta.worktree !== undefined || app.isBusy(id)) {
+            return;
+        }
+
+        const made = await this.#worktreeFor(app.cwdOf(id), meta.title ?? "thread");
+
+        try {
+            if (made !== undefined) {
+                await (await app.conversation(id)).configure({ cwd: made.cwd }, context);
+            }
+
+            await app.harness.commit(async (tx) => {
+                const item = (await tx.doc(SessionsDoc)).items[String(id)];
+
+                if (item === undefined) {
+                    return;
+                }
+
+                delete item.rebranch;
+
+                if (made !== undefined) {
+                    item.worktree = made.worktree;
+                    item.cwd = made.cwd;
+                }
+            }, context);
+        } catch (error) {
+            if (made !== undefined) {
+                await discardWorktree(made.worktree).catch(() => undefined);
+            }
+
+            throw error;
+        }
     }
 
     /**
@@ -1502,7 +1546,17 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         await git(worktree.source, ["branch", "-D", worktree.branch]).catch(() => undefined);
 
-        return `Its branch ${worktree.branch} was merged: its worktree and branch are removed.`;
+        if (app.sessionMeta(id)?.thread === true) {
+            await app.harness.commit(async (tx) => {
+                const meta = (await tx.doc(SessionsDoc)).items[String(id)];
+
+                if (meta !== undefined) {
+                    meta.rebranch = true;
+                }
+            }, context);
+        }
+
+        return `Its branch ${worktree.branch} was merged: its worktree and branch are removed. A message to it later gives it a new one.`;
     }
 
     async #archive(

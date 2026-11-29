@@ -63,6 +63,11 @@ export type SessionMeta = {
     budget?: number;
     /** The git worktree the session works in, when it has one of its own. */
     worktree?: Worktree;
+    /**
+     * A thread whose worktree went with its merged branch: the next message its lead sends gives it a new worktree and
+     * branch from the folder it went back to, so a reopened thread never works in the folder other threads share.
+     */
+    rebranch?: true;
     /** The session of Pi's in the terminal this one continues, and how many messages its file had then. */
     fromPi?: { session: string; count: number };
     /**
