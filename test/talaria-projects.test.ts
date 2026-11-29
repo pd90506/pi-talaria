@@ -839,6 +839,9 @@ test("the coordinator's system prompt stays the same: threads and memory come as
     assert.match(got[0]!, /The project's state now/);
     assert.match(got[0]!, /No open threads\./);
     assert.match(got[0]!, /<memory level=\\"project\\"/);
+    // The person's own index too: PiP changes it, and the system prompt must not change with it.
+    assert.match(got[0]!, /<memory level=\\"personal\\"/);
+    assert.ok(mine().every((each) => !each.includes('level=\\"personal\\"')));
 
     // Nothing changed: no note.
     await say(app, lead, "hello again");
