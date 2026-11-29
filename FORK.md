@@ -208,6 +208,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** none.
 - **Upstream:** no.
 
+### Notes for Pi hidden in the transcript (PR #54)
+
+- **What:** the transcript hides turn notes (`pocket.turn-note` entries, from any extension) by default. Appearance → **Show notes for Pi** (`showTurnNotes`, per browser, off) shows them as before. Only the browser's drawing changes: the stored entry, the projection, and what the model reads stay the same, so the prompt cache is not touched.
+- **Why:** the owner saw the `talaria-project` notes (#53) as grey text in the coordinator and does not want them: they are for the agent.
+- **Files:** `web/transcript.js` (`TurnNoteEntry`, `rowDeps`), `web/theme.js`, `web/sheets/appearance.js`, `test/turn-notes-ui.test.ts`, `docs/features.md`, `docs/extensions/turn-notes.md`, `docs/extensions/reference/host.md`.
+- **Kind:** Core, C5: the transcript draws a core entry kind, and the rule must be the same for the notes of every extension. Not a setting for one workflow (C8): it covers all turn notes.
+- **Sync:** `web/transcript.js`, `web/theme.js`, `web/sheets/appearance.js`, upstream's turn notes docs.
+- **Upstream:** yes: turn notes are model input by definition ("Write it for the model"), so hiding them by default suits upstream too; needs nothing more.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
@@ -271,9 +280,10 @@ These PRs remove upstream features that a single-user install does not need. The
 | #29 | `4fec7599` | Dev instances: the `dev_instance` tool and `/api/dev`                                                                                                                              | `src/server/dev-instances.ts`, `extensions/dev-instances.ts` (new), `host.ts`, `releases.ts`, `reload.ts`                                  |
 | #56 | `81d4a557` | Sandbox: the copy's background work that sends a session a message stops too, and the runs `quietCopy` stops are no `run.ended`, so no lead hears of them and sends the work again | `src/server/sandbox.ts`, `app.ts`                                                                                                          |
 | #30 | `3b81e046` | Data versions: `DATA_VERSION` and `READABLE_FROM`, `preflight`; the expand and contract rule in AGENTS.md                                                                          | `src/server/data-version.ts` (new), `releases.ts`, `release-manager.ts`, `main.ts`                                                         |
+| #55 | (PR #55)   | Dev instances work on a copy of the pip folder (`PI_TALARIA_PIP_DIR`, `PI_TALARIA_PIP_FROM`): Project settings' Save there no longer writes the real `project.json`                | `src/server/talaria-pip.ts` (new), `dev-instances.ts`, `main.ts`, `extensions/talaria-projects.ts`                                         |
 
 - **Why:** upstream's self-update (removed in #13) ran on the live checkout. Slots let the owner try a change on a copy, switch on trial, and go back.
-- **Kind:** Core, C2 (the rules for how data lasts) and C1 (owner-only routes). The `dev_instance` tool is an extension (C6).
+- **Kind:** Core, C2 (the rules for how data lasts) and C1 (owner-only routes). The `dev_instance` tool is an extension (C6). The pip copy (#55) is core in `dev-instances.ts` (C4: a sandbox must not write outside its copy), with the path mapping in `talaria-pip.ts`, used by Projects.
 - **Sync:** mostly new files, so few conflicts. Watch `bin/pi-pocket.js`, `src/launcher/main.ts`, `src/server/main.ts`, and the `PI_POCKET_*` options there.
 - **Upstream:** maybe. Slots, `preflight`, and data versions are general; the names (`PI_TALARIA_*`, "pi-talaria" in words) must change first.
 

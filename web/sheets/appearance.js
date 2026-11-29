@@ -157,6 +157,16 @@ export function AppearanceSheet() {
                 />
             <//>
             <${SettingRow}
+                title="Show notes for Pi"
+                detail="Notes that extensions add for Pi after a message, such as a project's state. Pi reads them either way"
+            >
+                <${Switch}
+                    on=${p.showTurnNotes}
+                    label="Show notes for Pi"
+                    onChange=${() => setPrefs({ showTurnNotes: !p.showTurnNotes })}
+                />
+            <//>
+            <${SettingRow}
                 title="Reply to a passage"
                 detail="Select words in one of Pi's replies, and a Reply button by them quotes them in your next message"
             >

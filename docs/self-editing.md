@@ -95,6 +95,7 @@ Change stored data in two releases (AGENTS.md): an **expand** adds the new shape
 Pi's `dev_instance` tool runs pi-talaria from a session's checkout or worktree as a sandbox beside the real server (`src/server/dev-instances.ts`). Each dev instance:
 
 - gets a copy of the real data in `dev/<id>/data`: the database through `VACUUM INTO`, and the rest of the folder except releases, worktrees, locks, background commands' files, and Pi's own folder (sign-ins stay shared, so a refreshed sign-in does not end the real one);
+- gets a copy of the real pip folder (`~/pip`: projects and memory) in `dev/<id>/data/pip`, as `PI_TALARIA_PIP_DIR`, with the real folder as `PI_TALARIA_PIP_FROM`: a project folder or working folder that the copied data names in the real pip folder is read as the copy's (`talaria-pip.ts`), so Project settings' Save, memory files, and new projects there never change the real ones (a sandbox started by an older server, which did not copy it, makes the copy itself at start: `ownPipCopy` in `main.ts`);
 - listens on its own Unix socket, and where Tailscale runs, is served at `https://<machine>:10443/` (then 10444, 10445; `PI_TALARIA_DEV_PORTS` changes them, `PI_TALARIA_DEV_EXPOSE=0` turns serving off);
 - gets packages linked from the real server's code or current release when the lock file is the same, else `npm ci`;
 - writes its log to `dev/<id>/server.log` (`dev_instance` action `logs`).

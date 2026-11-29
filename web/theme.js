@@ -91,6 +91,8 @@ const DEFAULTS = {
      * thought alone in its group still follows Show thinking. Off until turned on.
      */
     foldActivity: false,
+    /** Extensions' notes for Pi after a person's message (`host.annotateTurns`): Pi reads them either way. Off until turned on. */
+    showTurnNotes: false,
     /** A Reply button by words selected in one of Pi's replies, which quotes them in the next message. On by default. */
     quoteReply: true,
     /** PiP's orb by those words, beside Reply if it shows, which asks PiP about them instead. On by default. */

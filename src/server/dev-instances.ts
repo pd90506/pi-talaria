@@ -35,8 +35,11 @@ import {
     pointedSlot,
     slotDir,
 } from "./releases.ts";
+import { pipRoot } from "./talaria-pip.ts";
 
 export const DEV_DIR = "dev";
+/** Where a data copy keeps its copy of the pip folder. */
+export const PIP_COPY = "pip";
 /** The tailnet ports dev instances are served at, in order; PI_TALARIA_DEV_PORTS changes them (`10443,10444`). */
 export const DEV_PORTS = [10443, 10444, 10445];
 /** How long a dev instance may take to answer once started. */
@@ -76,6 +79,8 @@ export interface DevInstance {
     port: number;
     socket: string;
     data: string;
+    /** Its copy of the pip folder, in `data`: its projects and memory, never the real ones. */
+    pip?: string;
     status: DevStatus;
     pid?: number;
     startedAt: number;
@@ -89,6 +94,8 @@ export interface DevInstancesOptions {
     data: string;
     /** Pi's own folder (sign-ins, settings): shared, never copied, when it is in the data folder. */
     agentDir?: string;
+    /** The real pip folder (projects, memory; `talaria-pip.ts`): each instance works on a copy of it. */
+    pip?: string;
     log?: (line: string) => void;
     /** Serve a socket at a tailnet port; the address, or undefined where nothing serves it. Tests give their own. */
     expose?: (port: number, socket: string) => Promise<string | undefined>;
@@ -472,6 +479,11 @@ export class DevInstances {
                 this.#copyData(copy);
             }
 
+            // A copy made before pip was copied gets one now.
+            if (!existsSync(join(copy, PIP_COPY))) {
+                this.#copyPip(copy);
+            }
+
             const commit = await run("git", ["-C", folder, "rev-parse", "HEAD"]).catch(
                 () => undefined,
             );
@@ -484,6 +496,7 @@ export class DevInstances {
                 port,
                 socket,
                 data: copy,
+                pip: join(copy, PIP_COPY),
                 status: "starting",
                 startedAt: this.#now(),
             };
@@ -548,6 +561,29 @@ export class DevInstances {
         if (existsSync(databasePath(data))) {
             copyDatabase(databasePath(data), join(copy, "pocket.sqlite"));
         }
+
+        this.#copyPip(copy);
+    }
+
+    /**
+     * A copy of the real pip folder in the data copy: what the instance does to projects and memory (Project settings'
+     * Save, memory files, a new project) lands there. A copy, not a read-only view, so those can be tried.
+     */
+    #copyPip(copy: string): void {
+        const real = this.#pipFrom();
+        const target = join(copy, PIP_COPY);
+
+        rmSync(target, { recursive: true, force: true });
+
+        if (existsSync(real)) {
+            cpSync(real, target, { recursive: true, verbatimSymlinks: true });
+        } else {
+            mkdirSync(target, { recursive: true, mode: 0o700 });
+        }
+    }
+
+    #pipFrom(): string {
+        return resolve(this.#options.pip ?? pipRoot());
     }
 
     #spawn(instance: DevInstance, dir: string): void {
@@ -571,6 +607,9 @@ export class DevInstances {
             ...process.env,
             PI_TALARIA_SANDBOX: instance.label || "1",
             PI_POCKET_DIR: instance.data,
+            // Its own pip folder, and the real one the copied data names, which it reads as the copy (`talaria-pip.ts`).
+            PI_TALARIA_PIP_DIR: join(instance.data, PIP_COPY),
+            PI_TALARIA_PIP_FROM: this.#pipFrom(),
             // A sandbox is no launcher's: it restarts nothing, rolls nothing back, runs no release.
             PI_POCKET_SUPERVISED: undefined,
             PI_POCKET_LAUNCHER: undefined,
