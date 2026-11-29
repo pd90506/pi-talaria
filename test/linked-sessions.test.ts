@@ -28,6 +28,9 @@ import { LinkedSessions } from "../src/server/linked-sessions.ts";
 
 let app: App;
 
+// Reports a restart lost go soon after a start, not after the server's 10 seconds.
+process.env.PI_POCKET_REPORT_CATCH_UP_DELAY_MS = "200";
+
 before(async () => {
     const model = scriptedModel();
 
@@ -367,6 +370,47 @@ test("a linked session that fails or is stopped says so to the session that star
         await until(async () => (await texts(origin, stopped)).length === 1, "the stop report");
     } finally {
         await isolated.close();
+    }
+});
+
+test("a report a restart lost goes after the next start, once", async () => {
+    const data = join(root, "catch-up-data");
+    const finished = /Linked session \S+ finished its run/;
+    const texts = async (opened: typeof app, id: ConversationId) =>
+        (await modelTexts(opened, id)).filter(
+            (text) => text.startsWith('"') && finished.test(text),
+        );
+    const model = scriptedModel();
+    let opened = await openApp(model, data);
+    let origin: ConversationId;
+
+    try {
+        origin = await newSession(opened);
+        await say(opened, origin, "hello");
+        // The lead takes no answers while the run ends: as if its report waited in memory when the server stopped.
+        await opened.linkedSessions.reports(origin, { take: false }, "off");
+        const { session } = await opened.linkedSessions.start(origin, { message: "a task" }, "t");
+
+        await until(async () => !opened.isBusy(session), "the linked run to end");
+        await opened.linkedSessions.reports(origin, { take: true }, "on");
+        assert.equal((await texts(opened, origin)).length, 0);
+    } finally {
+        await opened.close();
+    }
+
+    for (let start = 0; start < 2; start++) {
+        opened = await openApp(model, data);
+
+        try {
+            await until(
+                async () => (await texts(opened, origin)).length === 1,
+                "the caught-up report",
+            );
+            await new Promise((done) => setTimeout(done, 300));
+            assert.equal((await texts(opened, origin)).length, 1, "sent once, not again");
+        } finally {
+            await opened.close();
+        }
     }
 });
 

@@ -55,6 +55,9 @@ const KEEP_CALLS = 1000;
 /** The longest message a linked session gets, and the longest title. */
 const MAX_MESSAGE = 20_000;
 const MAX_TITLE = 120;
+/** How long after a start the server looks for reports a restart lost, and how far back. */
+const CATCH_UP_DELAY_MS = Number(process.env.PI_POCKET_REPORT_CATCH_UP_DELAY_MS) || 10_000;
+const CATCH_UP_MS = 6 * 60 * 60 * 1000;
 /** How much of a linked session's final answer its report carries: the rest is in the session. */
 const MAX_REPORT = 6_000;
 /** The longest a lead's reports are held to come in together (`batchReports`). */
@@ -367,7 +370,17 @@ export class LinkedSessions implements LinkedSessionsApi {
      * answers off (`reports`), gets nothing: read when the run ends, so it holds for every linked session it started.
      */
     watch(): () => void {
-        return this.#app.events.on("run.ended", (run) => {
+        // A report waits in memory (a quiet lead's batch window) before it goes: a restart then loses it. Once the server
+        // has settled, each linked session whose newest run ended with an answer reports it, unless it did already.
+        const timer = setTimeout(() => {
+            void this.#catchUp().catch((error: unknown) =>
+                this.#app.log(`linked session reports not caught up: ${describe(error)}`),
+            );
+        }, CATCH_UP_DELAY_MS);
+
+        timer.unref?.();
+
+        const off = this.#app.events.on("run.ended", (run) => {
             const id = run.conversationId as unknown as ConversationId;
             const meta = this.#app.sessionMeta(id);
 
@@ -398,6 +411,65 @@ export class LinkedSessions implements LinkedSessionsApi {
                 );
             });
         });
+
+        return () => {
+            clearTimeout(timer);
+            off();
+        };
+    }
+
+    /**
+     * Report the newest run of each linked session that ended with an answer in the last `CATCH_UP_MS` and is idle now,
+     * as `watch` would have: a report already taken is found by its key and not sent again, and a run the person drove
+     * in a thread stays unreported.
+     */
+    async #catchUp(): Promise<void> {
+        const app = this.#app;
+        const now = app.now();
+
+        for (const session of app.sessions()) {
+            const id = session.id as unknown as ConversationId;
+            const meta = app.sessionMeta(id);
+
+            if (meta?.linkedFrom === undefined || meta.archived === true || app.isBusy(id)) {
+                continue;
+            }
+
+            const lead = meta.linkedFrom.id as unknown as ConversationId;
+            const leadMeta = app.sessionMeta(lead);
+
+            if (
+                leadMeta === undefined ||
+                leadMeta.archived === true ||
+                leadMeta.linkedReports === false
+            ) {
+                continue;
+            }
+
+            const ended = await app.harness.commit(async (tx) => {
+                const page = await tx.scanEntries({ conversationId: id }, 1);
+                const newest = page.items[0];
+                const message = newest?.model?.[0] as
+                    { stopReason?: string; timestamp?: number } | undefined;
+
+                return (
+                    newest !== undefined &&
+                    AssistantEntry.is(newest) &&
+                    message?.stopReason === "stop" &&
+                    now - (message.timestamp ?? 0) < CATCH_UP_MS
+                );
+            }, context);
+
+            if (!ended) {
+                continue;
+            }
+
+            await this.#reportUnlessPersonal(id, meta.thread === true, async () =>
+                this.#report(id, lead, "done", undefined),
+            ).catch((error: unknown) => {
+                app.log(`a linked session's report was not caught up: ${describe(error)}`);
+            });
+        }
     }
 
     /**

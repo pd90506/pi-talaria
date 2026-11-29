@@ -245,6 +245,15 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Sync:** `reload.ts`, `plan.ts`.
 - **Upstream:** maybe for `decision` (general, no fork names).
 
+### Reports a restart lost go after the next start (this PR)
+
+- **What:** 10 seconds after a start, each idle linked session whose newest run ended with an answer in the last 6 hours reports it to its lead, as `watch` would have; the report's key finds one already taken, and a thread's run that only the person drove stays unreported (`#catchUp` in `linked-sessions.ts`; `PI_POCKET_REPORT_CATCH_UP_DELAY_MS` for tests).
+- **Why:** a thread's report waited 15 seconds in memory (the coordinator's batch window), and a deploy restarted the server 21 seconds after the run ended: the coordinator never heard of it (sci-agent, 2026-11-29).
+- **Files:** `linked-sessions.ts`.
+- **Kind:** Core, C5 (reports are a linked-session mechanism every lead relies on).
+- **Sync:** `watch` in `linked-sessions.ts`.
+- **Upstream:** yes: upstream loses a report the same way when a restart comes between a run's end and its delivery.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
