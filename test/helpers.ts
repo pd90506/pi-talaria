@@ -1,7 +1,6 @@
 // What the server tests share: an isolated Pi install and data folder, a scripted model, and small helpers. Import
 // this before anything from src/: it points Pi's config at a temporary folder first.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
@@ -11,12 +10,11 @@ import type { Attachment } from "../src/server/commands.ts";
 import type { User } from "../src/server/config.ts";
 import type { LimitTuning } from "../src/server/limit-gate.ts";
 import type { Client } from "../src/server/room.ts";
+import { tempBase } from "./temp-base.ts";
 
 export const context = BACKGROUND_CONTEXT;
 
-// Its real path: on macOS the temporary folder is under `/var`, a link to `/private/var`, and the app gives the real path
-// of the folders it works in.
-export const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-pocket-test-")));
+export const root = realpathSync(mkdtempSync(join(tempBase(), "pi-pocket-test-")));
 /**
  * A loopback address of its own for a test's server, apart from other tests' `127.0.0.1`. macOS answers only on
  * `127.0.0.1`: a listen on `127.0.0.2` fails there.

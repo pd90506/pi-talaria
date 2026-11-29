@@ -62,6 +62,12 @@ test("a watched tree tells of added, written, and removed files, and not of read
         renameSync(saved, app);
         await until(() => changes.slice(before).includes("app.js"), "the rename is told");
 
+        // The file saved by rename is still watched: its next edit, then its removal.
+        const renamed = changes.length;
+
+        writeFileSync(app, "export const a = 4;\n");
+        await until(() => changes.length === renamed + 1, "the edit after the rename is told");
+
         const told = changes.length;
 
         rmSync(app);

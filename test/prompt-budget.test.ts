@@ -11,6 +11,20 @@ import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/
 const LIMIT = 14_000;
 /** Pi's own tools, and the owner's AGENTS.md and skills: not Pi Pocket's to count. */
 const NOT_OURS = new Set(["read", "bash", "edit", "write", "project_context", "skills"]);
+/**
+ * pi-talaria's own tools and sections (FORK.md), with a budget of their own, so that `LIMIT` stays upstream's and a
+ * sync from upstream is measured as upstream measures it. `project_thread` is the biggest: it is offered in every
+ * session, though it works only in a project's.
+ */
+const FORK = new Set([
+    "project_thread",
+    "project_repo",
+    "memory_files",
+    "search_history",
+    "dev_instance",
+    "react",
+]);
+const FORK_LIMIT = 8_000;
 
 type Tool = { name: string; description: string; parameters: unknown };
 type System = { sections?: Record<string, string>; toolsAdded?: Tool[] };
@@ -37,19 +51,31 @@ test("a new session's sections and tool schemas fit the prompt budget", async ()
                 [name, JSON.stringify({ name, description, parameters }).length] as const,
         ),
     ]);
-    const ours = items.filter(([name]) => !NOT_OURS.has(name)).sort((a, b) => b[1] - a[1]);
-    const total = ours.reduce((sum, [, size]) => sum + size, 0);
-    const names = ours.map(([name]) => name);
+    const counted = items.filter(([name]) => !NOT_OURS.has(name)).sort((a, b) => b[1] - a[1]);
+    const ours = counted.filter(([name]) => !FORK.has(name));
+    const fork = counted.filter(([name]) => FORK.has(name));
+    const sum = (list: (readonly [string, number])[]) =>
+        list.reduce((total, [, size]) => total + size, 0);
+    const total = sum(ours);
+    const names = counted.map(([name]) => name);
 
     // A change in the request's shape must fail here, not pass with nothing counted.
     for (const name of ["preamble", "guidelines", "artifacts", "artifact", "deferred_tools"]) {
         assert.ok(names.includes(name), `the first request has ${name}`);
     }
 
-    const biggest = ours.slice(0, 5).map(([name, size]) => `${name} ${size}`);
+    const biggest = (list: (readonly [string, number])[]) =>
+        list
+            .slice(0, 5)
+            .map(([name, size]) => `${name} ${size}`)
+            .join(", ");
 
     assert.ok(
         total <= LIMIT,
-        `Pi Pocket's prompt is ${total} characters, over the budget of ${LIMIT}. Biggest: ${biggest.join(", ")}. Make it smaller, defer a tool (tool-search.ts), or raise the limit in the change that needs it.`,
+        `Pi Pocket's prompt is ${total} characters, over the budget of ${LIMIT}. Biggest: ${biggest(ours)}. Make it smaller, defer a tool (tool-search.ts), or raise the limit in the change that needs it.`,
+    );
+    assert.ok(
+        sum(fork) <= FORK_LIMIT,
+        `pi-talaria's own tools and sections are ${sum(fork)} characters, over their budget of ${FORK_LIMIT}. Biggest: ${biggest(fork)}. Make them smaller, defer a tool, or raise FORK_LIMIT in the change that needs it.`,
     );
 });
