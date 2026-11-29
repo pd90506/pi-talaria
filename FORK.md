@@ -190,7 +190,7 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** `web/transcript.js`, `web/linked-sessions.js`.
 - **Upstream:** yes for `sessionStatus.open`, with #46.
 
-### #52 The Threads panel as Claude's (`PENDING`)
+### #52 The Threads panel as Claude's (PR #52)
 
 - **What:** the Threads tab of the side dock gets a search box, a filter (all, open, waiting on you), and a **Project memory** button (a sheet); threads in groups that fold (Waiting on you, Working, Idle, Resolved, faded), each row a state mark in its status pill's color, the title, a short time, the note or the start of its newest answer, and its PR number. The project's summary line is no longer in the panel. The `projects` route gives each thread `preview` and `pr`.
 - **Why:** the owner found the old list hard to read and the cut-off summary unclear.
