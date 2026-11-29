@@ -756,15 +756,22 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         let text: string | undefined;
 
         try {
-            // Its own newest answer; else what a person typed. Messages from other sessions start with the app's
-            // words on where they came from, which say nothing of the thread.
+            // Its own newest answer; else what a person typed; else the newest message that reached it (not a
+            // background command's notice), without the app's words on where it came from.
             const { messages } = await host.messagesOf(id as unknown as ConversationId, {
                 limit: 10,
             });
-            const newest = (
-                messages.find((each) => each.kind === "answer") ??
-                messages.find((each) => each.kind === "person")
+            const said = messages.find((each) => each.kind !== "via");
+            const via = messages.find(
+                (each) => each.kind === "via" && !each.text.startsWith("[background]"),
             )?.text;
+            const newest =
+                said?.text ??
+                (via === undefined
+                    ? undefined
+                    : (/<linked-session-message>([\s\S]*?)(<\/linked-session-message>|$)/.exec(
+                          via,
+                      )?.[1] ?? via));
             const line = newest
                 ?.replace(/<[^>]*>/g, " ")
                 .replace(/[#*_`>|]+/g, " ")
