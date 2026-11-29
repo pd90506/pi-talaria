@@ -208,6 +208,15 @@ The Projects feature is the fork's main addition. The workflow is the built-in m
 - **Sync:** none.
 - **Upstream:** no.
 
+### Notes for Pi hidden in the transcript (PR #54)
+
+- **What:** the transcript hides turn notes (`pocket.turn-note` entries, from any extension) by default. Appearance → **Show notes for Pi** (`showTurnNotes`, per browser, off) shows them as before. Only the browser's drawing changes: the stored entry, the projection, and what the model reads stay the same, so the prompt cache is not touched.
+- **Why:** the owner saw the `talaria-project` notes (#53) as grey text in the coordinator and does not want them: they are for the agent.
+- **Files:** `web/transcript.js` (`TurnNoteEntry`, `rowDeps`), `web/theme.js`, `web/sheets/appearance.js`, `test/turn-notes-ui.test.ts`, `docs/features.md`, `docs/extensions/turn-notes.md`, `docs/extensions/reference/host.md`.
+- **Kind:** Core, C5: the transcript draws a core entry kind, and the rule must be the same for the notes of every extension. Not a setting for one workflow (C8): it covers all turn notes.
+- **Sync:** `web/transcript.js`, `web/theme.js`, `web/sheets/appearance.js`, upstream's turn notes docs.
+- **Upstream:** yes: turn notes are model input by definition ("Write it for the model"), so hiding them by default suits upstream too; needs nothing more.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
