@@ -415,6 +415,24 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Sync:** `web/app.js` layout (`owned`), `extPanelShown`, `topbarItems`.
 - **Upstream:** maybe for `tab()` answering `"only"` (general; no fork names).
 
+### Tool-step groups peek at their newest three steps (this PR)
+
+- **What:** a group of steps that opens by itself (live, or in the newest turn) shows only its newest three steps in a box that keeps to the newest, the older ones fading out above (`TimelineWindow` in `web/transcript.js`, `activityPeek` and `PEEK_STEPS` in `web/activity-fold.js`). A tap on its line shows it whole, in a box capped at `min(420px, 55vh)` that scrolls and keeps to the newest while the reader is at its foot; another tap folds it. A group opened by a tap or a jump shows whole.
+- **Why:** long runs of commands filled the conversation (2026-11-30); the person asked for groups half folded by default, at most three steps, following the newest, openable, with a height cap when open.
+- **Files:** `web/activity-fold.js`, `web/transcript.js`, `web/style.css`, `docs/features.md`, tests `activity-fold.test.ts`, `activity-peek-ui.test.ts`.
+- **Kind:** Core, C10 (activity groups are the transcript's own drawing, which a module could change only by patching core). No data change.
+- **Sync:** `ActivityGroup` in `web/transcript.js`.
+- **Upstream:** maybe (no fork names).
+
+### The subagents bar goes by itself; a thread's ⋯ menu lists its agents (this PR)
+
+- **What:** the subagents bar above the message box goes by itself once none of the session's subagents works or has a report on its way (as if put away), and a failure nobody dealt with keeps it up with its ×. In a project thread's ⋯ menu (the Threads panel), its subagents and its helpers (agent team) are listed under **Running** and **Done**, newest first, refreshed every 3 seconds while open; a helper opens in the panel, a subagent in full view. The menu reads the app's own `GET /api/subagents`, as the subagents board does.
+- **Why:** a done bar waited for its × (2026-11-30); the menu said subagents show only in the thread's conversation.
+- **Files:** `web/subagents.js`, `src/server/extensions/talaria-projects/index.js`, `talaria-projects/style.css`, `docs/features.md`, tests `subagents-ui.test.ts`, `talaria-projects-ui.test.ts`.
+- **Kind:** Core, C10 for the bar (`web/subagents.js` is the app's own); Extension, C6 for the menu (it calls the app's own route, as the Plugins page does). No data change.
+- **Sync:** `SubagentsBar` in `web/subagents.js`.
+- **Upstream:** maybe for the bar.
+
 ### Threads use subagents when it helps; reports are the coordinator's to weigh (this PR)
 
 - **What:** a linked session's run end is no report while its subagents work or their reports wait to go to it (`#helpersAtWork` in `linked-sessions.ts`): their reports wake it, and the end of that run reports. A run that a tool ends (a round whose calls all `terminate`) has no final answer: no report, and no "Pi finished" push (`alerts.ts`). `project_thread quiet` is that tool: a thread ends a run with nothing for the coordinator, and the coordinator ends one with no reply to the person. The coordinator's rules now weigh each report (finished, failed, needs the person, or found what they asked: reply; progress: `quiet`), as Claude Projects' coordinator does; a thread's rules say a run's end is not a final report. The `subagent` tool's description says when to use one (as Claude Code's subagent descriptions do), and `kind: "explore"` gives a subagent only its parent's read and search tools, with a brief to change nothing.

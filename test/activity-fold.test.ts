@@ -45,3 +45,20 @@ test("a lone thought keeps its Show thinking rule, with folding on or off", () =
         );
     }
 });
+
+test("a group that opened by itself peeks; one opened by hand or a jump shows whole", async () => {
+    const { activityPeek, PEEK_STEPS } = (await import(
+        new URL("../web/activity-fold.js", import.meta.url).href
+    )) as {
+        activityPeek: (options: { open: boolean; chosen?: boolean; lone?: unknown }) => boolean;
+        PEEK_STEPS: number;
+    };
+
+    assert.equal(PEEK_STEPS, 3);
+    assert.equal(activityPeek({ open: true }), true);
+    assert.equal(activityPeek({ open: true, chosen: true }), false);
+    assert.equal(activityPeek({ open: false }), false);
+    assert.equal(activityPeek({ open: false, chosen: false }), false);
+    // A thought alone shows its words, not a timeline.
+    assert.equal(activityPeek({ open: true, lone: { text: "hmm" } }), false);
+});

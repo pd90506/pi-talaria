@@ -154,7 +154,7 @@ after(async () => {
     cleanUp();
 });
 
-test("the bar says what works; Stop stops one", real, async () => {
+test("the bar says what works; Stop stops one; with none working it goes", real, async () => {
     const id = await started(0);
 
     await says(".agents-count", /^1 working · 1 done$/);
@@ -177,7 +177,12 @@ test("the bar says what works; Stop stops one", real, async () => {
     );
     await settled();
     await page.click({ label: "Stop slow" });
-    await says(".agents-count", /^1 stopped · 1 done$/, 15_000);
+    // None works now: the bar goes by itself, with no × to press.
+    await see(
+        `return JSON.stringify(document.querySelector('[data-part="subagents-bar"]') === null)`,
+        "the bar gone once none works",
+        15_000,
+    );
     // The subagent itself: its run ended (the parent had not been working since it started them).
     const slow = (await app.harness.snapshot(SubagentsDoc, id, context))!.agents.slow!;
 
