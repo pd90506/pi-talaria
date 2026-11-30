@@ -300,6 +300,14 @@ test(
             `globalThis.labelsFilter.update({ match: (session) => session.id === ${first}, badge: 1 }); return "null"`,
         );
         await until(async () => (await rows()).join() === String(first), "only the first session");
+        // The header's count is of what the list shows, not of every session.
+        await until(
+            async () =>
+                (await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".sidebar .sessions-count")?.textContent.trim() ?? "")`,
+                )) === "1",
+            "the count of the one shown",
+        );
         assert.equal(
             await inPage<string>(
                 `return JSON.stringify(document.querySelector('${button}').getAttribute("data-state"))`,
@@ -315,9 +323,23 @@ test(
                 )) === "No sessions match the filters.",
             "the empty list's words",
         );
+        await until(
+            async () =>
+                (await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".sidebar .sessions-count")?.textContent.trim() ?? "")`,
+                )) === "0",
+            "a count of none",
+        );
 
         await inPage(`globalThis.labelsFilter.update({ match: null, badge: null }); return "null"`);
         await until(async () => (await rows()).length === 2, "both sessions again");
+        await until(
+            async () =>
+                (await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".sidebar .sessions-count")?.textContent.trim() ?? "")`,
+                )) === "2",
+            "the count of both",
+        );
     },
 );
 
