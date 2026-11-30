@@ -3384,6 +3384,15 @@ export interface Pocket {
      */
     arrange(slot: SlotName, arrangement: Arrangement): { remove(): void };
     /**
+     * Hides commands of the message box in some sessions: `hide` gives their names for a conversation id (`skill:*` for
+     * every skill), and they neither show nor run there.
+     * @since 0.31.0
+     * @experimental
+     */
+    hideCommands(hide: (conversationId: number) => readonly string[] | undefined): {
+        remove(): void;
+    };
+    /**
      * Sets how the calls of one of the module's tools show.
      * @since 0.14.0
      */

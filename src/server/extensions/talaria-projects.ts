@@ -15,7 +15,9 @@ import {
     section,
     type ToolExecutionApi,
     type ToolRegistration,
+    type PromptSection,
     type Tx,
+    wrapSection,
     wrapTool,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
@@ -473,6 +475,118 @@ export const COORDINATOR_WITHOUT = [
 /** Tools that wait for the person: refused in a coordinator, whose thread reports would wait with them (`decision` does not). */
 export const COORDINATOR_DECIDES = ["ask"] as const;
 
+/**
+ * Modules a coordinator's conversation does not select: MCP connectors. As in Claude Projects ("The project
+ * conversation itself has no connectors, so send work that needs one as a task for a cloud thread",
+ * code.claude.com/docs/en/claude-projects), work that needs one goes to a thread, which picks up a connector added
+ * since from its next message. The coordinator's tool list then stays the same when the owner adds one, and so does
+ * its prompt cache.
+ */
+export const COORDINATOR_WITHOUT_MODULES = ["mcp"] as const;
+
+/** Prompt sections a coordinator goes without: Pi's skills, which threads use (they load each folder's afresh). */
+export const COORDINATOR_WITHOUT_SECTIONS = ["skills"] as const;
+
+/**
+ * The servers whose tools (`mcp__<server>__<tool>`) are installed now, sorted: what a coordinator is told threads can
+ * use. A server name with `__` in it is cut there; the note only names them.
+ */
+export function connectorNames(toolNames: readonly string[]): string[] {
+    const servers = new Set<string>();
+
+    for (const name of toolNames) {
+        const server = /^mcp__(.+?)__/u.exec(name)?.[1];
+
+        if (server !== undefined) {
+            servers.add(server);
+        }
+    }
+
+    return [...servers].sort();
+}
+
+/** Give a thread the connector modules its coordinator goes without (it copied the coordinator's selection). */
+export async function unscopeThread(tx: Tx, thread: ConversationId): Promise<void> {
+    const stored = (await tx.doc(AgentDoc, thread)).extensions as
+        readonly string[] | { add?: readonly string[]; remove?: readonly string[] } | undefined;
+
+    if (stored === undefined || Array.isArray(stored)) {
+        return;
+    }
+
+    const edit = stored as { add?: readonly string[]; remove?: readonly string[] };
+    const without = COORDINATOR_WITHOUT_MODULES as readonly string[];
+    const remove = (edit.remove ?? []).filter((name) => !without.includes(name));
+
+    if (remove.length === (edit.remove ?? []).length) {
+        return;
+    }
+
+    const named = (names: readonly string[]) => names.map((name) => ({ name }) as never);
+    const add = edit.add ?? [];
+
+    await configure(tx, thread, {
+        extensions:
+            add.length === 0 && remove.length === 0
+                ? null
+                : {
+                      ...(add.length === 0 ? {} : { add: named(add) }),
+                      ...(remove.length === 0 ? {} : { remove: named(remove) }),
+                  },
+    });
+}
+
+/** The connector line a project note gave, or undefined when it gave none. */
+function connectorsOfNote(note: string): string | undefined {
+    return /^Connectors threads can use: .*$/mu.exec(note)?.[0];
+}
+
+/** The line a coordinator's note gives of the connectors threads can use. */
+export function connectorLine(names: readonly string[]): string {
+    return `Connectors threads can use: ${names.length === 0 ? "none" : names.join(", ")}. You have none here: start a thread for work that needs one.`;
+}
+
+/**
+ * Leave the connector modules out of a coordinator's conversation, in `tx`: a stored selection keeps everything else
+ * it says. Answers whether it changed anything.
+ */
+export async function scopeCoordinator(tx: Tx, coordinator: ConversationId): Promise<boolean> {
+    const stored = (await tx.doc(AgentDoc, coordinator)).extensions as
+        readonly string[] | { add?: readonly string[]; remove?: readonly string[] } | undefined;
+    const named = (names: readonly string[]) => names.map((name) => ({ name }) as never);
+    const without = COORDINATOR_WITHOUT_MODULES as readonly string[];
+
+    if (Array.isArray(stored)) {
+        const kept = stored.filter((name) => !without.includes(name));
+
+        if (kept.length === stored.length) {
+            return false;
+        }
+
+        await configure(tx, coordinator, { extensions: named(kept) });
+
+        return true;
+    }
+
+    const edit = stored as { add?: readonly string[]; remove?: readonly string[] } | undefined;
+    const remove = edit?.remove ?? [];
+    const add = (edit?.add ?? []).filter((name) => !without.includes(name));
+    const missing = without.filter((name) => !remove.includes(name));
+
+    if (missing.length === 0 && add.length === (edit?.add ?? []).length) {
+        return false;
+    }
+
+    await configure(tx, coordinator, {
+        extensions: {
+            ...(add.length === 0 ? {} : { add: named(add) }),
+            remove: named([...remove, ...missing]),
+        },
+    });
+
+    return true;
+}
+
 /** Text from a model made safe to sit inside the project's tags: it cannot open or close one of them. */
 function untagged(text: string): string {
     return text.replace(
@@ -514,6 +628,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "",
         "## How you coordinate",
         `- In this conversation, tools that run commands, change files, or hand work to other agents (${COORDINATOR_WITHOUT.join(", ")}) are refused. Use threads. You may read a file or two, look something up, and keep project memory.`,
+        "- This conversation has no connectors (MCP tools) and no skills; threads have both, including ones the person adds later. Work that needs one goes to a thread. The project's notes say which connectors threads can use.",
         "- Answer here only what you can answer from this conversation, project memory, thread reports, or one or two quick look-ups. Everything else goes to a thread (project_thread start): writing or changing code or files, running commands, builds and tests, reading through a codebase, debugging, and research that takes more than a couple of look-ups. When in doubt, start a thread.",
         '- A thread does not see this conversation. Give each a self-contained brief: the goal, the context and files that matter, the limits, and what "done" means. Pick its folder from the ones above. Several unrelated tasks in one message become several threads.',
         '- A message that starts with [via PiP] <pip-handoff> comes from PiP, the person\'s personal assistant, on their behalf. Its <cited author="user"> entries are the person\'s own words, copied by the app from their conversation with PiP; they count as typed here, for quotes. <pip-summary> is PiP\'s summary, not their words. kind="transfer": the person moves this work here and continues with you in this conversation; in a sentence or two say what you understood, then act on it by the rules below (threads for the work, one short question if it is too vague). kind="ask": PiP asks for them, and your final answer goes back to PiP by itself; answer it from what you know and what threads reported, and start a thread only for work the question really needs. To read more of what the person and PiP said before it, use project_thread pip.',
@@ -1035,6 +1150,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         // Every project, with when its coordinator last moved, newest first.
         web.route("GET", "projects", async (request) => {
             const doc = await request.snapshot(Projects, request.context);
+
+            // Coordinators made before they went without connectors: once per load of this module, when the owner looks.
+            await scopeAll(
+                Object.values(doc?.items ?? {}),
+                request.user.role === "owner" ? request.commit : undefined,
+            );
             const reports = (await request.snapshot(ThreadReports, request.context))?.items ?? {};
             const lists = (await request.snapshot(Checklists, request.context))?.items ?? {};
             const sessions = new Map(
@@ -1309,7 +1430,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 const state = await tx.doc(Projects);
 
                 state.items[id] = record;
+                await scopeCoordinator(tx, coordinator as unknown as ConversationId);
             });
+            scoped.add(coordinator);
             web.send("changed");
 
             return record;
@@ -1370,7 +1493,9 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
             await request.commit(async (tx) => {
                 (await tx.doc(Projects)).items[id] = record;
+                await scopeCoordinator(tx, coordinator as unknown as ConversationId);
             });
+            scoped.add(coordinator);
             web.send("changed");
 
             // The coordinator speaks first: it asks which checkout to use.
@@ -1401,6 +1526,40 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
     }
 
     /** Which project `conversation` belongs to, and as what: its coordinator, or a thread its coordinator started. */
+    /** Coordinators this load of the module has left without connector modules (scopeCoordinator). */
+    const scoped = new Set<number>();
+
+    /** Leave each active project's coordinator without connectors, once per load; `commit` undefined does nothing. */
+    async function scopeAll(
+        projects: readonly ProjectRecord[],
+        commit: (<T>(change: (tx: Tx) => Promise<T>) => Promise<T>) | undefined,
+    ) {
+        const due = projects.filter(
+            (each) => each.status === "active" && !scoped.has(each.coordinator),
+        );
+
+        if (commit === undefined || due.length === 0) {
+            return;
+        }
+
+        try {
+            await commit(async (tx) => {
+                for (const each of due) {
+                    await scopeCoordinator(tx, each.coordinator as unknown as ConversationId);
+                }
+            });
+
+            for (const each of due) {
+                scoped.add(each.coordinator);
+            }
+        } catch (error) {
+            host.notice(
+                "warning",
+                `Projects: could not leave connectors out of the coordinators: ${String(error)}`,
+            );
+        }
+    }
+
     async function roleOf(
         conversation: ConversationId,
         snapshot: () => Promise<{ items: Record<string, ProjectRecord> } | undefined>,
@@ -1943,6 +2102,8 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     key,
                 );
 
+                // A thread starts with its coordinator's settings, which leave the connectors out: it gets them back.
+                await api.commit((tx) => unscopeThread(tx, session), context);
                 await offerHelpers(api, context, session);
 
                 const cwd = host.cwdOf(session);
@@ -2050,6 +2211,20 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         ),
     );
 
+    /** The sections a coordinator goes without: Pi's skills, which are for threads. */
+    const withoutSections = COORDINATOR_WITHOUT_SECTIONS.map((key) =>
+        wrapSection(key, (inner: PromptSection) => ({
+            ...inner,
+            render: async (input, context) => {
+                const found = await roleOf(input.conversationId, () =>
+                    input.read.snapshot(Projects, context),
+                );
+
+                return found?.role === "coordinator" ? undefined : inner.render(input, context);
+            },
+        })),
+    );
+
     /** The coordinator's open threads, one line each. */
     async function openThreads(
         conversation: ConversationId,
@@ -2111,6 +2286,13 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                   )
                 : undefined;
         const lastThreads = earlier.map(threadsOfNote).findLast((each) => each !== undefined);
+        // The coordinator has no connectors (COORDINATOR_WITHOUT_MODULES): it is told which ones its threads have.
+        const connectors =
+            found.role === "coordinator"
+                ? connectorLine(connectorNames(host.toolNames()))
+                : undefined;
+        const lastConnectors = earlier.map(connectorsOfNote).findLast((each) => each !== undefined);
+        const connectorsChanged = connectors !== undefined && connectors !== lastConnectors;
         const changes = [
             ...(threads === undefined || first ? [] : threadChanges(lastThreads ?? [], threads)),
             ...(memoryChanged && !first && lastMemory !== undefined
@@ -2121,7 +2303,13 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 : []),
         ];
 
-        if (!first && changes.length === 0 && !memoryChanged && !personalChanged) {
+        if (
+            !first &&
+            changes.length === 0 &&
+            !memoryChanged &&
+            !personalChanged &&
+            !connectorsChanged
+        ) {
             return undefined;
         }
 
@@ -2139,6 +2327,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                       ...(threads.length === 0 ? ["No open threads."] : threads),
                       "</open-threads>",
                   ]),
+            ...(connectorsChanged ? ["", connectors] : []),
             ...(memoryChanged ? ["", `The project's memory index (${INDEX_FILE}):`, memory] : []),
             ...(personalChanged
                 ? [
@@ -2907,7 +3096,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         defineExtension({
             name: "talaria-projects",
             tools: [thread, projectMemoryTool, projectSearch, projectRepo],
-            wraps: readOnly,
+            wraps: [...readOnly, ...withoutSections],
             sections: [
                 section("talaria-project", async ({ conversationId, read }, context) => {
                     const found = await roleOf(conversationId, () =>
