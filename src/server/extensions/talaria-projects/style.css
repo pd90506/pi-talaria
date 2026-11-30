@@ -1368,6 +1368,10 @@
     margin: 8px;
 }
 
+.talaria-ps-select-list > * {
+    flex-shrink: 0;
+}
+
 .talaria-ps-select-group {
     padding: 8px 8px 4px;
     color: var(--muted);
@@ -1377,6 +1381,8 @@
 
 .talaria-ps-option {
     display: block;
+    /* A long list scrolls: its rows keep their height rather than squeeze to fit. */
+    flex-shrink: 0;
     width: 100%;
     padding: 7px 8px;
     border-radius: 6px;
