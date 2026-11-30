@@ -243,6 +243,18 @@ before(async () => {
             return call("project_thread", { action: "debug", project: "my-app", to: "chat" });
         }
 
+        if (role === "user" && text.includes("SEND_QUIET")) {
+            return call("project_thread", {
+                action: "send",
+                to: /SEND_QUIET (\S+)/.exec(text)![1]!,
+                message: "GO_QUIET",
+            });
+        }
+
+        if (role === "user" && (text.includes("GO_QUIET") || text.includes("BE_QUIET"))) {
+            return call("project_thread", { action: "quiet" });
+        }
+
         if (role === "user" && text.includes("ASK_COORDINATOR")) {
             return call("project_thread", {
                 action: "coordinator",
@@ -461,6 +473,45 @@ test("the coordinator reads a thread's messages, and a thread messages its coord
 
     assert.match(got, /<project-message from=\\"thread\\"/);
     assert.match(got, /<cited author=\\"user\\"[^>]*>\\nASK_COORDINATOR now/);
+});
+
+test("a quiet end: a thread's sends the coordinator no report, and the coordinator's ends with no reply", async () => {
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const address = (await app.linkedSessions.list(coordinator)).find(
+        (each) => each.session === thread.id,
+    )!.address;
+    const finished = /Linked session \S+ finished its run/;
+    const reports = async () =>
+        (await modelTexts(app, coordinator)).filter(
+            (text) => text.startsWith('"') && finished.test(text),
+        ).length;
+
+    await until(() => !app.isBusy(coordinator), "the coordinator to settle");
+    const before = await reports();
+
+    await say(app, coordinator, `SEND_QUIET ${address}`);
+    await until(
+        async () =>
+            (await modelTexts(app, thread.id as never)).some((text) =>
+                text.includes("Ended quietly: nothing goes to the coordinator."),
+            ),
+        "the thread's quiet end",
+    );
+    await until(() => !app.isBusy(thread.id as never), "the thread to stop");
+    // Past the report batch window (100 ms here).
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.equal(await reports(), before);
+    // The terminating round asked for no other model request: nothing came after the tool's result.
+    assert.doesNotMatch(
+        (await modelTexts(app, thread.id as never)).join("\n"),
+        /tool said: Ended quietly/,
+    );
+
+    await say(app, coordinator, "BE_QUIET");
+    const texts = await modelTexts(app, coordinator);
+
+    assert.ok(texts.some((text) => text.includes("Ended quietly: no reply to the person.")));
+    assert.ok(!texts.some((text) => /tool said: Ended quietly/.test(text)));
 });
 
 test("a thread outside the project's folders is refused, and a session outside a project has no threads", async () => {
