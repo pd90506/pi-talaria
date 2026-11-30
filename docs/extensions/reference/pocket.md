@@ -298,7 +298,7 @@ openArtifact(
 ): void;
 ```
 
-Since 0.31.0 · experimental
+Since 0.31.0 · Experimental
 
 Open the app's artifact viewer on an artifact of any session over the page this tab is on, without going to that session: closing the viewer shows the page it was opened on again, as it was (the same session, panel, and tab). Pass a row of an artifact list, as `GET artifacts` gives it: `versionList` names the versions the viewer picks among, and `options.version` (a positive integer) the one it shows first, else `current`. The viewer has an Open session button to go to the session that made it; the follow-up line, Design, Share, and Delete stay in that session. In the session that made it, this is the usual viewer. The server still checks access to the page. A session that is not a positive integer, or an empty id, throws.
 
