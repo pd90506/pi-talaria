@@ -1445,6 +1445,14 @@ function pocketFor(record) {
                 openExtensionSheet(record.module, id, props);
             }
         },
+        /** Open the app's Extensions sheet, where the owner turns modules on and off and sets their settings. */
+        openExtensions() {
+            tick(record);
+
+            if (live() && store.state.me?.role === "owner" && change()) {
+                openSheet({ type: "extensions" });
+            }
+        },
         closeSheet() {
             tick(record);
 

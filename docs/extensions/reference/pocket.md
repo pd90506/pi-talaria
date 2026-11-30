@@ -714,6 +714,16 @@ Since 0.14.0 · Stable
 
 Opens the module's sheet with this `id`. Its component gets the fields of `props`.
 
+### `openExtensions`
+
+```ts
+openExtensions(): void;
+```
+
+Since 0.31.0 · Experimental
+
+Opens the app's Extensions sheet, where the owner turns modules on and off and sets their settings. It does nothing in another person's tab. Check `typeof pocket.openExtensions === "function"` on older apps.
+
 ### `closeSheet`
 
 ```ts

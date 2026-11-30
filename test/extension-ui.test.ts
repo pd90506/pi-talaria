@@ -95,6 +95,7 @@ const POCKET_MEMBERS: Record<keyof Pocket, true> = {
     closePage: true,
     openSheet: true,
     closeSheet: true,
+    openExtensions: true,
     openPanel: true,
     closePanel: true,
     style: true,
