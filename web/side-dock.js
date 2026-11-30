@@ -1,6 +1,6 @@
 // The side dock beside the conversation, after Claude's desktop app: one row of tabs over whichever panel shows there.
-// Its tabs are modules' panels that ask to be one (a project's Threads), then Files, Changes, and Browser. One panel
-// shows at a time (`browser.js`, `files-panel.js`, `extension-ui.js` keep which); a tab opens its panel in that place.
+// Its tabs are modules' panels that ask to be one, then Files, Changes, and Browser; where a module's panel asks for the
+// dock alone (a project's coordinator: Threads, Context, Artifacts), only that module's. One panel shows at a time (`browser.js`, `files-panel.js`, `extension-ui.js` keep which); a tab opens its panel in that place.
 import { browserAvailable, setBrowserOpen } from "./browser.js";
 import { dockPanels, openExtPanel } from "./extension-ui.js";
 import { filesAvailable, setFilesOpen } from "./files-panel.js";
@@ -9,12 +9,18 @@ import { html, Icon } from "./ui.js";
 
 /** The side dock's tabs now: `{ key, label, on, open }`, `on` for the one that shows. */
 export function dockTabs(state = store.state) {
-    const tabs = dockPanels().map((panel) => ({
+    const panels = dockPanels();
+    const tabs = panels.map((panel) => ({
         key: `ext:${panel.module}:${panel.id}`,
         label: panel.title,
         on: panel.open,
         open: () => openExtPanel(panel.module, panel.id),
     }));
+
+    // A dock a module owns has its panels only.
+    if (panels.some((panel) => panel.only)) {
+        return tabs;
+    }
 
     if (filesAvailable()) {
         tabs.push(

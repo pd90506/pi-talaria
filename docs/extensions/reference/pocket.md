@@ -978,7 +978,7 @@ A panel beside the conversation.
 - `icon`, `iconPath`: the icon of its buttons, as for a rail button.
 - `badge`: a short count or word on its buttons, as for a rail button.
 - `wide`: with `true`, the panel takes more of the width beside the conversation.
-- `tab`: while it returns true, the panel is a tab of the dock beside the conversation, before Files, Changes, and Browser, as a project's Threads is. Keep it fast: the dock asks as it draws. While it is a tab, the panel has no top bar button of its own: the dock's one button opens it. Since 0.31.0.
+- `tab`: while it returns true, the panel is a tab of the dock beside the conversation, before Files, Changes, and Browser. While it returns `"only"`, the dock is its module's alone: only that module's panels that return `"only"` are tabs, the dock has no Files, Changes, or Browser, and other modules' panels neither show nor have top bar buttons (a project's coordinator has Threads, Context, and Artifacts, and no Design). While it returns false, the panel does not show at all. Keep it fast: the dock asks as it draws. While it is a tab, the panel has no top bar button of its own: the dock's one button opens it. Since 0.31.0; `"only"`, and false hiding the panel, in pi-talaria.
 - `topbar`: with `false`, the top bar has no button for the panel; a sidebar place, the menu, or the launcher opens it. Since 0.31.0.
 
 The panel shows only in a session. The app keeps it open in the tab across a reload, and closes it when its module goes.

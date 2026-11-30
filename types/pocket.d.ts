@@ -2209,10 +2209,13 @@ export interface PanelSpec {
     wide?: boolean;
     /**
      * While it returns true, the panel is a tab of the dock beside the conversation, before Files, Changes, and Browser.
+     * While it returns `"only"`, the dock is its module's alone: only that module's panels that return `"only"` are
+     * tabs, with no Files, Changes, or Browser, and other modules' panels neither show nor have top bar buttons. While
+     * it returns false, the panel does not show.
      * @since 0.31.0
      * @experimental
      */
-    tab?: () => boolean;
+    tab?: () => boolean | "only";
     /**
      * With `false`, the top bar has no button for the panel (a sidebar place or the menu opens it). A panel that is a
      * tab of the dock has none either way: the dock's button opens it.

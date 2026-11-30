@@ -9,7 +9,7 @@ import { browserAvailable, setBrowserOpen, toggleBrowser } from "./browser.js";
 import { Composer, openingByAlt, shortModel, StatusLine } from "./composer.js";
 import { useChanges } from "./diff.js";
 import { FilesPanel, filesAvailable, setFilesOpen, toggleFiles } from "./files-panel.js";
-import { ExtensionPage, ExtensionPanel, extPanelShown } from "./extension-ui.js";
+import { dockOwner, ExtensionPage, ExtensionPanel, extPanelShown } from "./extension-ui.js";
 import { LinkedButton } from "./linked-sessions.js";
 import { startEdgeBack, startSwipes, useDragToClose } from "./gestures.js";
 import { DockEdge } from "./dock-edge.js";
@@ -555,9 +555,16 @@ function App() {
     const board = state.board;
     const page = !board && state.page !== null;
     const placed = board || page;
+    // Beside a dock a module owns (a project's coordinator), only its panels: no Browser, no Files.
+    const owned = inConversation && dockOwner() !== null;
     const browsing =
-        inConversation && !placed && state.browserOpen && browserAvailable() && !state.missing;
-    const filing = !placed && filesShown(state);
+        inConversation &&
+        !placed &&
+        !owned &&
+        state.browserOpen &&
+        browserAvailable() &&
+        !state.missing;
+    const filing = !placed && !owned && filesShown(state);
     // An extension's panel, in the same place: one panel at a time, so opening one closes the others.
     const paneling = !placed && !browsing && !filing && extPanelShown(state);
     // A panel of the side dock beside the conversation: the gap left of it drags its width (dock-edge.js).
