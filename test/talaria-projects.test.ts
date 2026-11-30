@@ -337,6 +337,10 @@ test("the coordinator's prompt says it coordinates the project, and its thread s
     await say(app, coordinator, "START_THREAD please");
 
     assert.match(requests.join("\n"), /You are the coordinator of the project \\"My App\\"/);
+    // Starting a thread is acknowledged in one sentence, without narrating the process.
+    assert.match(requests.join("\n"), /one short sentence per goal that names the work/);
+    assert.match(requests.join("\n"), /Do not narrate your process/);
+    assert.match(requests.join("\n"), /tell them in one sentence what it will do, nothing more/);
     const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator));
 
     assert.ok(thread, "a thread");
@@ -985,10 +989,15 @@ test("the coordinator's system prompt stays the same: threads and memory come as
     await say(app, lead, "START_THREAD please");
     const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(lead))!;
 
-    await until(
-        async () => (await modelTexts(app, lead)).some((each) => each.includes("finished its run")),
-        "the thread's report",
-    );
+    await until(async () => {
+        const texts = await modelTexts(app, lead);
+        const report = texts.findIndex((each) => each.includes("finished its run"));
+
+        // Answered too: a message sent while the coordinator still runs is queued, and a queued one gets no note.
+        return (
+            report >= 0 && texts.slice(report + 1).some((each) => each.includes("Done: 3 files."))
+        );
+    }, "the thread's report, answered");
     await say(app, lead, "how is it going");
     got = await notes();
     assert.match(got.at(-1)!, /New thread: session-\S+ · “Count”/);
