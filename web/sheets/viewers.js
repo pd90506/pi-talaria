@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useArtifactBridge } from "../artifact-bridge.js";
 import { browserModuleState, openExtPanel } from "../extension-ui.js";
-import { api, attempt, closeSheet, notify, openSheet, store } from "../store.js";
+import { api, attempt, closeSheet, navigate, notify, openSheet, store } from "../store.js";
 import { modeOf, paletteOf, themeVars } from "../theme.js";
 import { copyText, formatBytes, formatWhen, html, Icon, Loader, Sheet, timeAgo } from "../ui.js";
 
@@ -104,9 +104,16 @@ export function ArtifactsSheet() {
     <//>`;
 }
 
-export function ArtifactViewer({ id, version }) {
+/**
+ * One artifact's page. `session` and `known`: an artifact of another session, opened over the page this tab is on
+ * (`openArtifactOver`), whose list row says what it is. That one shows its versions and its page, and goes to the
+ * session that made it on a click; what acts in its session (the follow-up line, Design, Share, Delete) stays there.
+ */
+export function ArtifactViewer({ id, version, session, known }) {
     const { view, me } = store.state;
-    const artifact = view.artifacts.find((each) => each.id === id);
+    const foreign = session !== undefined && session !== view.conversation?.id;
+    const artifact = foreign ? known : view.artifacts.find((each) => each.id === id);
+    const owner = foreign ? session : view.conversation.id;
     const frame = useRef(null);
 
     // What its page may ask: a follow-up in the message box, and its own saved state (`artifact-bridge.js`). Only an HTML
@@ -114,20 +121,22 @@ export function ArtifactViewer({ id, version }) {
     useArtifactBridge(frame, {
         artifact: id,
         source: `the artifact “${artifact?.title ?? id}”`,
-        enabled: artifact?.type === "html",
+        enabled: !foreign && artifact?.type === "html",
     });
     const [shown, setShown] = useState(version ?? artifact?.versions.at(-1)?.version);
     const [nonce, setNonce] = useState(0);
     const latest = artifact?.versions.at(-1)?.version;
     const theme = artifact?.type === "markdown" ? themeQuery() : "";
-    const src = `/a/${view.conversation.id}/${encodeURIComponent(id)}/${shown ?? "latest"}${theme}`;
+    const src = `/a/${owner}/${encodeURIComponent(id)}/${shown ?? "latest"}${theme}`;
     // A published page is out of the reach of an invite to one session, so only those who see every session publish.
-    const shareable = me?.role !== "viewer" && me?.sessions === undefined && me?.role !== undefined;
+    const shareable =
+        !foreign && me?.role !== "viewer" && me?.sessions === undefined && me?.role !== undefined;
     // The Design canvas (a built-in module) shows an HTML page with its versions, comments, and tweaks.
     const designable =
-        artifact?.type === "html" && browserModuleState("design")?.status === "ready";
+        !foreign && artifact?.type === "html" && browserModuleState("design")?.status === "ready";
     // Not in the session, and listed as deleted: someone deleted it.
-    const deleted = artifact === undefined && Object.hasOwn(view.artifactsEnded ?? {}, id);
+    const deleted =
+        !foreign && artifact === undefined && Object.hasOwn(view.artifactsEnded ?? {}, id);
 
     const remove = () =>
         deleteArtifact(view.conversation.id, artifact).then((done) => done && closeSheet());
@@ -189,8 +198,19 @@ export function ArtifactViewer({ id, version }) {
                     Share
                 </button>`
             }
+            ${
+                foreign &&
+                html`<button
+                    class="button small"
+                    title=${`Go to ${known?.sessionTitle ? `“${known.sessionTitle}”` : "the session that made it"}`}
+                    onClick=${() => navigate(session)}
+                >
+                    Open session
+                </button>`
+            }
             <a class="button small" href=${src} target="_blank" rel="noopener">Open tab</a>
             ${
+                !foreign &&
                 mayDelete(me) &&
                 artifact &&
                 html`<button

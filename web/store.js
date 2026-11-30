@@ -2945,6 +2945,34 @@ export function openSheet(sheet) {
 }
 
 /**
+ * Open the viewer on an artifact of any session, over the page this tab is on: no going to the session that made it, so
+ * closing the viewer shows that page again, as it was (a project's coordinator with its Artifacts tab, say). `entry` is
+ * a row of an artifact list (`GET artifacts`, `GET projects/:id/artifacts`): its session, id, title, type, current
+ * version, and `versionList`. In the session that made it, the viewer is the usual one.
+ */
+export function openArtifactOver(entry, version = entry.current) {
+    const versions = Array.isArray(entry.versionList) ? entry.versionList : [entry.current];
+
+    openSheet({
+        type: "viewer",
+        id: entry.id,
+        ...(Number.isSafeInteger(version) && version > 0 ? { version } : {}),
+        ...(entry.session === store.state.conversationId
+            ? {}
+            : {
+                  session: entry.session,
+                  known: {
+                      id: entry.id,
+                      title: entry.title,
+                      type: entry.type,
+                      sessionTitle: entry.sessionTitle ?? "",
+                      versions: versions.map((each) => ({ version: each })),
+                  },
+              }),
+    });
+}
+
+/**
  * Put text into the message box in the session's place (after what is there: on a new paragraph, or with `inline`,
  * after a space), and files to attach, and close any sheet so it shows. The box of the conversation in that place
  * then takes it (`takeInsert`), also when it waits for a send.

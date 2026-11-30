@@ -1624,6 +1624,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                                           ...(item.kind === undefined ? {} : { kind: item.kind }),
                                           current: current.version,
                                           versions: item.versions.length,
+                                          versionList: item.versions.map((each) => each.version),
                                           updatedAt: current.createdAt,
                                       },
                                   ];

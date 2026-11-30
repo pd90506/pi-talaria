@@ -78,6 +78,7 @@ test("each artifact is one entry, with the number of its latest version and how 
 
     assert.equal(chart?.current, 3);
     assert.equal(chart?.versions, 3);
+    assert.deepEqual(chart?.versionList, [1, 2, 3]);
     assert.equal(notes?.current, 1);
     assert.equal(notes?.type, "markdown");
     assert.equal(list.filter((entry) => entry.id === "chart").length, 1);
