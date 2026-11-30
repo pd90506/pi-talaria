@@ -14,7 +14,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -354,3 +354,153 @@ test(
         }
     },
 );
+
+test("clicks that send something for good wait for the person's yes", async () => {
+    const { finalAction } = await import("../src/server/extensions/browser.ts");
+
+    for (const label of [
+        'button "Submit application"',
+        'input#go "Send"',
+        'button "Pay now"',
+        'a "Place order"',
+    ]) {
+        assert.equal(finalAction(label), true, label);
+    }
+
+    for (const label of [
+        'button "Next"',
+        'button "Save and continue"',
+        'a "Submission guidelines"',
+        "the point 10,20",
+        'button "Upload CV"',
+    ]) {
+        assert.equal(finalAction(label), false, label);
+    }
+});
+
+test(
+    "a site signed in to in one session stays signed in for the others, and after the browser restarts",
+    real,
+    async () => {
+        const server = createServer((request, response) => {
+            if (request.url === "/login") {
+                response.writeHead(200, {
+                    "content-type": "text/html",
+                    "set-cookie": ["kept=1; Max-Age=3600; Path=/", "session=2; Path=/; HttpOnly"],
+                });
+                response.end("<title>In</title>signed in");
+
+                return;
+            }
+
+            response.writeHead(200, { "content-type": "text/html" });
+            response.end(`<title>Who</title><p id="who">${request.headers.cookie ?? "nobody"}</p>`);
+        });
+
+        await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+        const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+        const dataDir = mkdtempSync(join(root, "signed-in-"));
+        const options = { dataDir, load: async () => undefined, save: () => {} };
+
+        const who = async (page: Awaited<ReturnType<Browsers["open"]>>) => {
+            await page.navigate(`${at}/who`);
+
+            return await page.evaluate("document.getElementById('who').textContent");
+        };
+
+        try {
+            const first = new Browsers(options);
+
+            try {
+                const one = await first.open(1, { restore: false });
+
+                await one.navigate(`${at}/login`);
+                const other = await first.open(2, { restore: false });
+
+                assert.match(await who(other), /kept=1/);
+                assert.match(await who(other), /session=2/);
+            } finally {
+                await first.closeAll({ final: true });
+            }
+
+            const again = new Browsers(options);
+
+            try {
+                const page = await again.open(3, { restore: false });
+                const cookies = await who(page);
+
+                assert.match(cookies, /kept=1/, "a cookie with an expiry is in the profile");
+                assert.match(cookies, /session=2/, "a session cookie came back too");
+            } finally {
+                await again.closeAll({ final: true });
+            }
+
+            // A conversation's own context forgets it all.
+            const isolated = new Browsers({ ...options, isolated: true });
+
+            try {
+                assert.match(await who(await isolated.open(4, { restore: false })), /nobody/);
+            } finally {
+                await isolated.closeAll({ final: true });
+            }
+        } finally {
+            server.close();
+        }
+    },
+);
+
+test("files go into a file field, a hidden one behind a button too", real, async () => {
+    const server = createServer((_request, response) => {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(`<title>Apply</title>
+<label for="cv">CV</label><input id="cv" type="file">
+<button id="pick" onclick="document.getElementById('hidden').click()">Upload cover letter</button>
+<input id="hidden" type="file" style="display:none" multiple>
+<p id="out"></p>
+<script>document.getElementById('hidden').addEventListener('change', (event) => { document.getElementById('out').textContent = [...event.target.files].map((file) => file.name + ':' + file.size).join(','); });</script>`);
+    });
+
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const folder = mkdtempSync(join(root, "files-"));
+    const cv = join(folder, "cv.pdf");
+    const letter = join(folder, "letter.pdf");
+
+    writeFileSync(cv, "%PDF-1.4 cv");
+    writeFileSync(letter, "%PDF-1.4 letter!");
+    const browsers = new Browsers({
+        dataDir: mkdtempSync(join(root, "upload-")),
+        load: async () => undefined,
+        save: () => {},
+    });
+
+    try {
+        const page = await browsers.open(1, { restore: false });
+
+        await page.navigate(`${at}/`);
+        const direct = await page.upload({ label: "CV" }, [cv]);
+
+        assert.deepEqual(direct.names, ["cv.pdf"]);
+        assert.match(direct.label, /CV/);
+
+        // The button's own field is hidden: the chooser it opens is caught and filled.
+        const behind = await page.upload({ selector: "#pick" }, [letter, cv]);
+
+        assert.deepEqual(behind.names, ["letter.pdf", "cv.pdf"]);
+        await until(
+            async () =>
+                (await page.evaluate("document.getElementById('out').textContent")) ===
+                "letter.pdf:16,cv.pdf:11",
+            "the change event",
+        );
+
+        // Pi hands the page over, and the state says why until it is handed back.
+        page.setHandoff("Sign in to the portal");
+        assert.equal(browsers.state(1).handoff, "Sign in to the portal");
+        page.setHandoff(undefined);
+        assert.equal(browsers.state(1).handoff, undefined);
+    } finally {
+        await browsers.closeAll({ final: true });
+        server.close();
+    }
+});
