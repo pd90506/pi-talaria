@@ -37,7 +37,7 @@ import {
 import { askPipFrom, openPip } from "./pip.js";
 import { DockHead, isDockTab } from "./side-dock.js";
 import { fromExtensions, SLOTS, slotsChanged } from "./slots.js";
-import { setCallSession, setCallSummary } from "./turns.js";
+import { setCallCard, setCallSession, setCallSummary } from "./turns.js";
 import {
     html,
     Icon,
@@ -1554,10 +1554,14 @@ function toolCallOf(record, spec) {
         throw new Error(`${name}: give it a label function`);
     }
 
-    for (const field of ["subject", "summary", "session"]) {
+    for (const field of ["subject", "summary", "session", "card"]) {
         if (copy[field] !== undefined && typeof copy[field] !== "function") {
             throw new Error(`${name}: ${field} is a function`);
         }
+    }
+
+    if (copy.card !== undefined && typeof copy.Card !== "function") {
+        throw new Error(`${name}: a card needs its Card component`);
     }
 
     for (const field of ["icon", "iconPath"]) {
@@ -1741,6 +1745,55 @@ setCallSession((tool, args, result) => {
             ? { address: said.address }
             : {}),
     };
+});
+
+/**
+ * A call a module draws as a card of its own (`pocket.toolCall`'s `card` and `Card`): `card(args)` names the kind of
+ * card (text up to 60 long), or gives nothing for a call that shows in its group; of the calls of one kind, only the
+ * newest shows, as `Card` draws it with `{ args, streaming }`, and the ones before stay lines in their groups.
+ */
+/** A module's card, under a Guard: one that fails says so in its place, and the transcript goes on. One per Card. */
+const guardedCards = new WeakMap();
+
+function guardedCard(record, Card) {
+    let guarded = guardedCards.get(Card);
+
+    if (guarded === undefined) {
+        guarded = (props) => html`<${Guard} name=${record.title}><${Card} ...${props} /><//>`;
+        guardedCards.set(Card, guarded);
+    }
+
+    return guarded;
+}
+
+setCallCard((tool, args) => {
+    const found = describerOf(tool);
+
+    if (found?.spec.card === undefined) {
+        return undefined;
+    }
+
+    const { record, spec } = found;
+    let key;
+
+    try {
+        key = spec.card(structuredClone(args));
+    } catch (error) {
+        const failure = `${record.module}:${tool}:card`;
+
+        if (!toldFailures.has(failure)) {
+            toldFailures.add(failure);
+            console.error(`${record.title}: finding the card of a ${tool} call failed`, error);
+        }
+
+        return undefined;
+    }
+
+    if (typeof key !== "string" || key === "" || key.length > 60) {
+        return undefined;
+    }
+
+    return { key: `${record.module}:${tool}:${key}`, Card: guardedCard(record, spec.Card) };
 });
 
 // ─── Opening what extensions added ───────────────────────────────────────────

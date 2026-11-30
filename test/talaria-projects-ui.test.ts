@@ -1,6 +1,17 @@
 // Projects' page in a real Chromium, at a phone's size: the sidebar's place opens it, the form makes a project, and the
 // app opens the new project's coordinator; back on the page, the project is listed.
-import { type App, cleanUp, context, openApp, root, say, scriptedModel, until } from "./helpers.ts";
+import {
+    type App,
+    cleanUp,
+    context,
+    lastText,
+    openApp,
+    root,
+    say,
+    scriptedModel,
+    until,
+} from "./helpers.ts";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -10,7 +21,7 @@ import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { Checklists, ThreadReports } from "../src/server/extensions/talaria-projects.ts";
+import { ThreadReports } from "../src/server/extensions/talaria-projects.ts";
 import { createHandler } from "../src/server/http.ts";
 
 process.env.PI_TALARIA_PIP_DIR = join(root, "pip");
@@ -43,7 +54,24 @@ before(async () => {
         return;
     }
 
-    app = await openApp(scriptedModel());
+    // "Post your checklist" has a thread post one; everything else is echoed.
+    app = await openApp(
+        scriptedModel((model) => {
+            const last = lastText(model as never);
+
+            return last.role === "user" && last.text.includes("Post your checklist")
+                ? fauxAssistantMessage(
+                      [
+                          fauxToolCall("project_thread", {
+                              action: "checklist",
+                              text: "Write the notes\n\n✓ Read the changes\n✱ Draft the notes\n○ Check the links",
+                          }),
+                      ],
+                      { stopReason: "toolUse" },
+                  )
+                : fauxAssistantMessage([fauxText(`echo: ${last.text}`)]);
+        }),
+    );
     app.config.lastModel = { provider: "faux", modelId: "faux-1", thinkingLevel: "off" };
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
@@ -515,17 +543,12 @@ test(
             );
 
         await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
-        await app.harness.commit(async (tx) => {
-            (await tx.doc(Checklists)).items[String(thread.id)] = {
-                header: "Write the notes",
-                steps: [
-                    { state: "done", text: "Read the changes" },
-                    { state: "doing", text: "Draft the notes" },
-                    { state: "todo", text: "Check the links" },
-                ],
-                at: Date.now(),
-            };
-        }, context);
+        // The thread posts its checklist, as a thread does at its start.
+        await say(app, thread.id as unknown as ConversationId, "Post your checklist");
+        await until(
+            () => !app.isBusy(thread.id as unknown as ConversationId),
+            "the thread to post its checklist",
+        );
 
         try {
             await page.navigate(`${base}/s/${coordinator.id}`);
@@ -565,19 +588,38 @@ test(
                 ),
                 "Steer this thread…",
             );
-            // Its checklist shows above its conversation, as Claude's threads show theirs: the count, then each step.
-            assert.deepEqual(
-                await inPage<string[]>(
-                    `return JSON.stringify([...document.querySelectorAll(".talaria-thread-view .talaria-checklist li")].map((each) => each.textContent.replace(/\\s+/g, " ").trim()))`,
-                ),
-                ["✓Read the changes", "✱Draft the notes", "○Check the links"],
-            );
+            // Its checklist shows in its conversation as a card, as Claude's threads show theirs, not pinned above it.
+            const inFrame = <T>(script: string) =>
+                inPage<T>(
+                    `const doc = document.querySelector(".talaria-thread-frame").contentDocument; ${script}`,
+                );
+            const steps = () =>
+                inFrame<string[]>(
+                    `return JSON.stringify([...doc.querySelectorAll(".transcript .talaria-checklist li")].map((each) => each.dataset.state + " " + each.textContent.replace(/\\s+/g, " ").trim()))`,
+                );
+
+            await until(async () => (await steps()).length === 3, "the checklist in the thread");
+            assert.deepEqual(await steps(), [
+                "done Read the changes",
+                "doing Draft the notes",
+                "todo Check the links",
+            ]);
             assert.equal(
-                await inPage<string>(
-                    `return JSON.stringify(document.querySelector(".talaria-checklist-count").textContent)`,
+                await inFrame<string>(
+                    `return JSON.stringify(doc.querySelector(".talaria-checklist-count").textContent)`,
                 ),
                 "1/3",
             );
+            assert.equal(
+                await has(".talaria-thread-view > .talaria-checklist"),
+                false,
+                "no checklist pinned above the thread",
+            );
+            // A tap on its head folds it to its line, and another opens it.
+            await inFrame(`doc.querySelector(".talaria-checklist-head").click(); return "null"`);
+            await until(async () => (await steps()).length === 0, "the checklist folded");
+            await inFrame(`doc.querySelector(".talaria-checklist-head").click(); return "null"`);
+            await until(async () => (await steps()).length === 3, "the checklist open again");
             assert.equal(await frameHas(".sidebar .side-nav"), false, "no sidebar in the frame");
             assert.equal(await frameHas(".topbar"), false, "no top bar in the frame");
 

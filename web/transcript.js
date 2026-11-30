@@ -53,7 +53,9 @@ import {
     short,
     shortError,
     STOPPED,
+    callCard,
     callSession,
+    newestCards,
     summarize,
     testOutcome,
     withoutNotes,
@@ -1873,6 +1875,17 @@ function InlineRow({ item, results, slots, approvals, busy, conversationId }) {
             ? undefined
             : approvals.find((each) => each.taskId === slot.taskId);
     const said = callSession(block, result);
+    const card = callCard(block);
+
+    // A module's own card for its call (a thread's checklist), unless the call failed: then its step says why.
+    if (card !== undefined && result?.isError !== true) {
+        return html`<div class="inline-row">
+            ${item.anchors.map(
+                (entryId) => html`<span class="entry-anchor" id=${`entry-${entryId}`}></span>`,
+            )}
+            <${card.Card} args=${block.args ?? {}} streaming=${entry === undefined} />
+        </div>`;
+    }
 
     if (said !== undefined) {
         return html`<div class="inline-row">
@@ -2486,7 +2499,11 @@ function History({ firstId, results, keepPlace, conversationId }) {
                 : itemsOf(
                       history.filter((entry) => isRow(entry) && !entries.has(entry.id)),
                       null,
-                      { prefix: "h" },
+                      {
+                          prefix: "h",
+                          // Its card shows once, at the newest call of all, which may be in the rows below.
+                          cards: newestCards([...history, ...entries.values()]),
+                      },
                   ),
         [history, entries, describersRevision()],
     );
@@ -3642,8 +3659,13 @@ export function Transcript() {
     const start = useMemo(() => windowStart(rows, transcriptFrom), [rows, transcriptFrom]);
     const from = useMemo(() => rowsBefore(rows, start), [rows, start]);
     const partial = partialEntry(view.live.generation?.message?.blocks ?? []);
+    // A module's card (a thread's checklist) shows at its newest call among all the loaded rows, not only those shown.
     const items = useMemo(
-        () => itemsOf(rows.slice(start), partial, { from }),
+        () =>
+            itemsOf(rows.slice(start), partial, {
+                from,
+                cards: newestCards(partial ? [...rows, partial] : rows),
+            }),
         // A module that says which calls are about a linked session takes them out of their groups (`callSession`).
         [rows, start, partial, from, describersRevision()],
     );

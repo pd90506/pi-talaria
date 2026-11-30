@@ -201,6 +201,42 @@ export function setCallSession(session) {
 export const callSession = (block, result) =>
     block.type === "toolCall" ? ownSession(block.name, block.args ?? {}, result) : undefined;
 
+/**
+ * Calls a module draws as a card of its own (`pocket.toolCall`'s `card`): `extension-ui.js` sets it, and it gives
+ * `{ key, Card }` for `(tool, args)`, or undefined for a call that shows in its group. Of the calls with the same key,
+ * only the newest shows as the card (a checklist each update replaces); the ones before stay lines in their groups.
+ */
+let ownCard = () => undefined;
+
+export function setCallCard(card) {
+    ownCard = card;
+}
+
+/** The card a module draws for a call, `{ key, Card }`; undefined for any other call. */
+export const callCard = (block) =>
+    block.type === "toolCall" ? ownCard(block.name, block.args ?? {}) : undefined;
+
+/** The ids of the calls that show as their module's card: the newest call of each key, in these entries. */
+export function newestCards(entries) {
+    const newest = new Map();
+
+    for (const entry of entries) {
+        if (entry?.kind !== "assistant") {
+            continue;
+        }
+
+        for (const block of entry.blocks ?? []) {
+            const card = callCard(block);
+
+            if (card !== undefined && block.id) {
+                newest.set(card.key, block.id);
+            }
+        }
+    }
+
+    return new Set(newest.values());
+}
+
 /** Calls whose verb depends on what they were asked to do: listing or cancelling schedules, denying a call. */
 function byAction(name, args) {
     const scheduling = name === "schedule" || name === "session_schedule";
@@ -332,8 +368,10 @@ export const says = (block) => block.type === "text" && block.text.trim() !== ""
  * answer being written is stored, and `from` (`itemsOf(earlier).state`) carries them on from rows before these, so they
  * do not change when the rows shown start elsewhere. The returned list's `state` is where it left off.
  */
-export function itemsOf(rows, partial, { prefix = "", from = null } = {}) {
+export function itemsOf(rows, partial, { prefix = "", from = null, cards = null } = {}) {
     const items = [];
+    // The calls drawn as a module's card: the newest of each kind, here or among all the entries the caller has.
+    const carded = cards ?? newestCards(partial ? [...rows, partial] : rows);
     let anchor = from?.anchor ?? "top";
     let groups = from?.groups ?? 0;
     let replies = from?.replies ?? 0;
@@ -363,7 +401,10 @@ export function itemsOf(rows, partial, { prefix = "", from = null } = {}) {
             const growing = streaming && index === entry.blocks.length - 1;
 
             // A page shown in the reply sits between the words around it, not folded into a group of steps.
-            if (block.type === "toolCall" && (isInlineCall(block) || callSession(block))) {
+            if (
+                block.type === "toolCall" &&
+                (isInlineCall(block) || callSession(block) || carded.has(block.id))
+            ) {
                 words = null;
                 close();
                 let key = `${prefix}i${block.id || `${anchor}:${inlines++}`}`;
