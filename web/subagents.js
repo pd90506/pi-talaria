@@ -1,5 +1,5 @@
-// The subagents bar, above the message box: this session's subagents at a glance. It shows while one works or has a
-// report on its way to Pi, and after they finish until it is put away. Folded, one line: how many work and how many
+// The subagents bar, above the message box: this session's subagents at a glance. It shows while one works, has a
+// report on its way to Pi, or failed with nobody dealing with it, and goes by itself once none does. Folded, one line: how many work and how many
 // are done, and what the newest one does. Unfolded, a row each: what it was asked, what it does this moment (its peek,
 // as tiles have), for how long, whether its report is on its way, Stop, and a tap to open it.
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -274,8 +274,9 @@ function Bar({ agents, active, open, held }) {
 }
 
 /**
- * This session's subagents, while one works or has a report on its way, and after until put away. Once put away, it
- * counts and lists only those that did something since.
+ * This session's subagents, while one works, has a report on its way, or failed with nobody dealing with it yet. Once
+ * none does, it puts itself away: the next time it shows, it counts and lists only those that did something since.
+ * Every subagent, done ones too, stays on the subagents board and in a project thread's ⋯ menu.
  */
 export function SubagentsBar() {
     const { view, conversationId, subagentsOpen } = store.state;
@@ -283,15 +284,26 @@ export function SubagentsBar() {
     const agents = (view.subagents ?? []).filter(
         (agent) => agent.busy || agent.reporting || newest(agent) > away,
     );
+    const active = agents.some((agent) => agent.busy || agent.reporting);
 
-    if (agents.length === 0) {
+    // A failure stays until someone deals with it or puts the bar away (its ×).
+    if (!active && !agents.some(unresolved)) {
+        // All done: put away by itself, so a done bar does not wait for its ×.
+        if (agents.length > 0 && view.conversation?.id === conversationId) {
+            try {
+                putAway(conversationId, agents);
+            } catch {
+                // Storage may be off: it hides all the same.
+            }
+        }
+
         return null;
     }
 
     return html`<${Bar}
         agents=${agents}
         held=${view.subagentsHeld}
-        active=${agents.some((agent) => agent.busy || agent.reporting)}
+        active=${active}
         open=${subagentsOpen === conversationId}
     />`;
 }
