@@ -194,6 +194,16 @@ Since 0.22.0 · Experimental
 
 Calls `listener` after the owner changes the module's settings. The module's tabs hear it too, with `pocket.onSettings`. It returns how to stop, and stops by itself when this version of the module goes.
 
+### `reload`
+
+```ts
+reload(): void;
+```
+
+Since 0.31.0 · Experimental
+
+Loads the module again, soon after the call that asks returns, as the owner's **Reload** in the Extensions sheet does. For a module whose tools come from something that changed: a remote server's tool list, or a sign-in that just finished. Asking while the module loads, or again before its new version runs, does nothing. A load that fails keeps this version running and goes in the server's log.
+
 ## Sending and answering
 
 ### `send`

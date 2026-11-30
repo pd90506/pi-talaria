@@ -2116,8 +2116,9 @@ function shownPlace(record, spec, state) {
  * act as tabs: a click shows the place, and a click on the one that shows leaves it be (its own close button closes
  * it).
  */
-export function ExtensionNavRows() {
-    const buttons = added("rail");
+export function ExtensionNavRows({ last = false }) {
+    // `last: true` places go after the app's own (Artifacts, Scheduled); the others after New session and Search.
+    const buttons = added("rail").filter(({ spec }) => (spec.last === true) === last);
 
     if (buttons.length === 0) {
         return null;

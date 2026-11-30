@@ -252,6 +252,8 @@ export class WebPart {
     /** Registering ends when the module's default export returns. */
     sealed = false;
     disposed = false;
+    /** This version asked to be loaded again (`web.reload`): it asks once. */
+    reloading = false;
     /** What `web.send` already logged for this version, so a module in a loop does not fill the log. */
     readonly warned = new Set<string>();
     /** This second's sending, for the limit on events. */
@@ -298,6 +300,8 @@ interface Options {
     links?: PublicLinks;
     /** The owner's values for modules' settings (config.json). Without it, every setting has its default. */
     settings?: (module: string) => Record<string, SettingValue>;
+    /** Load a module's file again (`web.reload`). Without it, `web.reload` refuses. */
+    reload?: (file: string) => Promise<void>;
 }
 
 export class ExtensionWebs {
@@ -523,6 +527,28 @@ export class ExtensionWebs {
                         part.settingsListeners.splice(at, 1);
                     }
                 };
+            },
+            reload: () => {
+                const reload = this.#options.reload;
+
+                if (reload === undefined) {
+                    throw new Error("web.reload: this server cannot load modules again");
+                }
+
+                // Never while it loads, and once for each version: what asks again asks a version that went.
+                if (!part.sealed || part.disposed || part.reloading) {
+                    return;
+                }
+
+                part.reloading = true;
+                // After the call that asked returns: a route or a command that asks finishes first.
+                setTimeout(() => {
+                    reload(part.file).catch((error: unknown) =>
+                        this.#options.log?.(
+                            `${part.file}: web.reload failed: ${safeDescribe(error)}`,
+                        ),
+                    );
+                }, 0);
             },
             onDispose: (dispose) => {
                 if (typeof dispose !== "function") {

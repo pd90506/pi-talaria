@@ -1008,6 +1008,8 @@ export interface ExtensionWeb {
     setting(name: string): SettingValue | undefined;
     /** Hear when the owner changes the module's settings. Returns how to stop; it stops when this version goes. */
     onSettings(listener: () => void): () => void;
+    /** Load the module again, after the call that asks returns: its tools come from something that changed. */
+    reload(): void;
 }
 
 /** The shape of every module in `src/server/extensions/`: a default export building one or more extensions. */
