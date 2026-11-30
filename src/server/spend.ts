@@ -29,6 +29,9 @@ export type SpendSummary = {
     people: { id: string; name: string; spent: number; budget?: number }[];
 };
 
+/** Why work in a conversation (in session `session`) may not go on now, in a few words; undefined when it may. */
+export type WorkHold = (conversationId: number, session: number) => string | undefined;
+
 export class Spend {
     readonly #app: PocketApp;
     /** Each conversation's spend so far. */
@@ -42,6 +45,8 @@ export class Spend {
     #timer: NodeJS.Timeout | undefined;
     /** Told when the owner changes a limit: work held back by one may go now. */
     readonly #limits = new Set<() => void>();
+    /** Holds extensions put on work (`host.holdWork`): each says why a conversation's work may not go on now. */
+    readonly #holds = new Set<WorkHold>();
 
     constructor(app: PocketApp) {
         this.#app = app;
@@ -312,8 +317,60 @@ export class Spend {
         return undefined;
     }
 
+    /**
+     * Hold work in conversations back for a reason of an extension's own (a paused project, say): `hold` answers why
+     * work in a conversation (given with its session) may not go on now, or undefined. Held work is refused, as past a
+     * spend limit, and a run that is going is stopped when `recheck` is called (and when a limit changes). Returns how
+     * to stop holding.
+     */
+    hold(hold: WorkHold): { release: () => void; recheck: () => void } {
+        this.#holds.add(hold);
+
+        return {
+            release: () => {
+                if (this.#holds.delete(hold)) {
+                    this.#limitsChanged();
+                }
+            },
+            recheck: () => {
+                this.#stopOverLimit();
+                this.#limitsChanged();
+            },
+        };
+    }
+
+    /** Stop the runs that a hold or a limit holds back now: a limit wait began or ended, say. */
+    recheck(): void {
+        if (this.#holds.size > 0) {
+            this.#stopOverLimit();
+        }
+    }
+
+    /** Why an extension holds work in a conversation back; undefined when none does. */
+    #held(id: ConversationId): string | undefined {
+        for (const hold of this.#holds) {
+            try {
+                const why = hold(Number(id), Number(this.#app.rootOf(id)));
+
+                if (typeof why === "string" && why !== "") {
+                    return why;
+                }
+            } catch (error) {
+                this.#app.log(`a work hold failed: ${describe(error)}`);
+            }
+        }
+
+        return undefined;
+    }
+
     /** Throw unless this person may start more work in this session. */
     check(user: User, id: ConversationId): void {
+        const held = this.#held(id);
+
+        if (held !== undefined) {
+            throw new HttpError(409, `${held.charAt(0).toUpperCase()}${held.slice(1)}.`);
+        }
+
         const reached = this.#reached(id, user.id);
 
         if (reached === undefined) {
@@ -338,6 +395,12 @@ export class Spend {
      * the session or its payer reached. `userId` pays when given, else whoever asked last.
      */
     heldBack(id: ConversationId, userId = this.payer(id)): string | undefined {
+        const held = this.#held(id);
+
+        if (held !== undefined) {
+            return held;
+        }
+
         const reached = this.#reached(id, userId);
 
         if (reached === undefined) {
@@ -496,6 +559,7 @@ export class Spend {
     close(): void {
         clearTimeout(this.#timer);
         this.#limits.clear();
+        this.#holds.clear();
     }
 }
 

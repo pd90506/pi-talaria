@@ -88,7 +88,8 @@ type Internal =
     | "alertOwner"
     | "linkedFromOf"
     | "messagesOf"
-    | "availableModels";
+    | "availableModels"
+    | "holdWork";
 
 type PublicHost = Pick<PocketHost, keyof Host>;
 

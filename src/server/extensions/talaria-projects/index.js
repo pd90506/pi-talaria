@@ -3,6 +3,8 @@
 // off). Beside a project's coordinator or thread: the project, its threads by state, and its memory. A page lists every
 // project and makes new ones. After a handoff from PiP, the tab that showed PiP opens the project. It uses only
 // `pocket`.
+import { createProjectSettings } from "./settings.js";
+
 export const pocketApi = 2;
 
 /** Lucide's folder-kanban icon. */
@@ -1054,12 +1056,22 @@ export default function setup(pocket) {
                         title=${project.summary ?? project.name}
                         onClick=${() => pocket.openConversation(project.coordinator)}
                     >
-                        <${Icon} path=${PROJECTS_PATH} size=${15} />
+                        ${
+                            project.icon
+                                ? html`<span class="talaria-nav-emoji" aria-hidden="true"
+                                      >${project.icon}</span
+                                  >`
+                                : html`<${Icon} path=${PROJECTS_PATH} size=${15} />`
+                        }
                         <span class="talaria-nav-text">
                             <span class="talaria-nav-name">${project.name}</span>
                             ${
-                                project.summary &&
-                                html`<span class="talaria-nav-summary">${project.summary}</span>`
+                                project.paused !== undefined
+                                    ? html`<span class="talaria-nav-summary">Paused</span>`
+                                    : project.summary &&
+                                      html`<span class="talaria-nav-summary"
+                                          >${project.summary}</span
+                                      >`
                             }
                         </span>
                         <${Counts} project=${project} />
@@ -1253,198 +1265,14 @@ export default function setup(pocket) {
         </div>`;
     }
 
-    /** The project settings sheet, from the top bar of a project's coordinator (the owner's): its models. */
-    function ProjectSettings() {
-        const { data, failure: failed } = useProjects();
-        const shown = useShown();
-        const project = data?.projects.find((each) => each.coordinator === shown);
-
-        if (data === null) {
-            return failed
-                ? html`<div class="error-box">${failed}</div>`
-                : html`<${Loader} label="Reading the project" />`;
-        }
-
-        if (project === undefined) {
-            return html`<p class="muted">Open a project's coordinator to change its settings.</p>`;
-        }
-
-        return html`<div class="talaria-settings">
-            <p class="muted small">Models of <b>${project.name}</b></p>
-            <${ModelSettings} key=${project.id} project=${project} />
-        </div>`;
-    }
-
-    /**
-     * A project's models: the coordinator's model and thinking, and the default for new threads. "As now" leaves one
-     * unset: the coordinator keeps its own, and threads start on the coordinator's.
-     */
-    function ModelSettings({ project }) {
-        const [models, setModels] = useState(null);
-        const [draft, setDraft] = useState(null);
-        const [error, setError] = useState(null);
-        const [busy, setBusy] = useState(false);
-        const [saved, setSaved] = useState(false);
-
-        useEffect(() => {
-            setDraft({
-                coordinator: project.models?.coordinator ?? null,
-                threads: project.models?.threads ?? null,
-            });
-            pocket
-                .api("models")
-                .then((data) => setModels(data.models))
-                .catch((failure) => setError(failure.message));
-        }, [project.id]);
-
-        const levelsOf = (spec) => models?.find((each) => each.spec === spec)?.levels ?? [];
-
-        const change = (role, patch) => {
-            setSaved(false);
-            setDraft((now) => {
-                const next = patch === null ? null : { ...(now[role] ?? {}), ...patch };
-
-                // A level the new model lacks is dropped: the model's own default then.
-                if (next?.thinking && !levelsOf(next.model).includes(next.thinking)) {
-                    delete next.thinking;
-                }
-
-                return { ...now, [role]: next };
-            });
-        };
-
-        const save = async () => {
-            setBusy(true);
-            setError(null);
-
-            try {
-                await pocket.api(`projects/${encodeURIComponent(project.id)}/models`, draft);
-                setSaved(true);
-                void refresh();
-            } catch (failure) {
-                setError(failure.message);
-            } finally {
-                setBusy(false);
-            }
-        };
-
-        // The models by provider, in the order they come: a drop-down shows each by its name only, under its provider.
-        const providers = new Map();
-
-        for (const each of models ?? []) {
-            const provider = each.spec.slice(0, Math.max(0, each.spec.indexOf("/"))) || "Other";
-
-            providers.set(provider, [...(providers.get(provider) ?? []), each]);
-        }
-
-        const section = (role, title, note, unset) => {
-            const choice = draft?.[role] ?? null;
-            const known = choice === null || models?.some((each) => each.spec === choice.model);
-            const id = `talaria-${role}`;
-
-            return html`<section class="talaria-models-section" aria-labelledby=${`${id}-title`}>
-                <div class="talaria-models-head">
-                    <h3 id=${`${id}-title`}>${title}</h3>
-                    <p class="muted">${note}</p>
-                </div>
-                <div class="talaria-models-pair">
-                    <div class="field">
-                        <label class="label" for=${`${id}-model`}>Model</label>
-                        <select
-                            id=${`${id}-model`}
-                            value=${choice?.model ?? ""}
-                            onChange=${(event) =>
-                                change(
-                                    role,
-                                    event.currentTarget.value === ""
-                                        ? null
-                                        : { model: event.currentTarget.value },
-                                )}
-                        >
-                            <option value="">${unset}</option>
-                            ${!known && html`<option value=${choice.model}>${choice.model}</option>`}
-                            ${[...providers].map(
-                                ([provider, list]) =>
-                                    html`<optgroup key=${provider} label=${provider}>
-                                        ${list.map(
-                                            (each) =>
-                                                html`<option key=${each.spec} value=${each.spec}>
-                                                    ${each.name}
-                                                </option>`,
-                                        )}
-                                    </optgroup>`,
-                            )}
-                        </select>
-                    </div>
-                    <div class="field">
-                        <label class="label" for=${`${id}-thinking`}>Thinking</label>
-                        <select
-                            id=${`${id}-thinking`}
-                            disabled=${choice === null}
-                            value=${choice?.thinking ?? ""}
-                            onChange=${(event) =>
-                                change(role, { thinking: event.currentTarget.value || undefined })}
-                        >
-                            <option value="">Model's default</option>
-                            ${(choice === null ? [] : levelsOf(choice.model)).map(
-                                (level) =>
-                                    html`<option key=${level} value=${level}>${level}</option>`,
-                            )}
-                        </select>
-                    </div>
-                </div>
-            </section>`;
-        };
-
-        return html`<div class="talaria-models">
-            ${error && html`<div class="error-box">${error}</div>`}
-            ${
-                models === null || draft === null
-                    ? html`<${Loader} label="Reading the models" />`
-                    : html`${section(
-                              "coordinator",
-                              "Coordinator",
-                              "Takes effect at once.",
-                              "As it runs now",
-                          )}
-                          ${section(
-                              "threads",
-                              "New threads",
-                              "The coordinator can still pick another model for one thread.",
-                              "Same as the coordinator",
-                          )}
-                          <div class="talaria-models-foot">
-                              <span class="talaria-saved" role="status">
-                                  ${
-                                      saved &&
-                                      html`<svg
-                                              width="14"
-                                              height="14"
-                                              viewBox="0 0 24 24"
-                                              fill="none"
-                                              stroke="currentColor"
-                                              stroke-width="2.5"
-                                              stroke-linecap="round"
-                                              stroke-linejoin="round"
-                                              aria-hidden="true"
-                                          >
-                                              <path d="M20 6 9 17l-5-5" />
-                                          </svg>
-                                          Saved`
-                                  }
-                              </span>
-                              <button
-                                  type="button"
-                                  class="button primary"
-                                  disabled=${busy}
-                                  onClick=${save}
-                              >
-                                  ${busy ? "Saving…" : "Save"}
-                              </button>
-                          </div>`
-            }
-        </div>`;
-    }
+    /** The project settings sheet, from the top bar of a project's coordinator (the owner's): `settings.js`. */
+    const ProjectSettings = createProjectSettings(pocket, {
+        useProjects,
+        useShown,
+        refresh,
+        ago,
+        projectOf,
+    });
 
     /** Beside a project's coordinator or thread: its threads by state, and its memory; a thread opens here. */
     function ProjectPanel() {
@@ -1710,7 +1538,12 @@ export default function setup(pocket) {
     pocket.sheet({ id: "project-memory", title: "Project memory", component: ProjectMemory });
 
     // Project settings: a button in the top bar of a project's coordinator, for the owner only.
-    pocket.sheet({ id: "project-settings", title: "Project settings", component: ProjectSettings });
+    pocket.sheet({
+        id: "project-settings",
+        title: "Project settings",
+        component: ProjectSettings,
+        wide: true,
+    });
 
     if (typeof pocket.topbar === "function" && pocket.me()?.role === "owner") {
         pocket.topbar({

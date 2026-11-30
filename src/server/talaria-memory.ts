@@ -51,7 +51,36 @@ export function memoryName(name: string | undefined): string {
 export const versionOf = (text: string): string =>
     createHash("sha256").update(text).digest("hex").slice(0, 12);
 
-export type MemoryFile = { name: string; bytes: number; at: number };
+export type MemoryFile = { name: string; bytes: number; at: number; preview?: string };
+
+/**
+ * A file's first line worth showing, for a list of files: a front matter's `description`, else the first line that is
+ * not a heading, a rule, or front matter; cut to 120 characters. Undefined for an empty file.
+ */
+export function memoryPreview(text: string): string | undefined {
+    const lines = text.split("\n").map((each) => each.trim());
+    let body = lines;
+
+    if (lines[0] === "---") {
+        const end = lines.indexOf("---", 1);
+        const front = end === -1 ? [] : lines.slice(1, end);
+        const described = front.find((each) => /^description\s*:/i.test(each));
+
+        if (described !== undefined) {
+            const value = described.replace(/^description\s*:\s*/i, "").replace(/^["']|["']$/g, "");
+
+            if (value !== "") {
+                return [...value].slice(0, 120).join("");
+            }
+        }
+
+        body = end === -1 ? lines : lines.slice(end + 1);
+    }
+
+    const line = body.find((each) => each !== "" && !each.startsWith("#") && !/^-{3,}$/.test(each));
+
+    return line === undefined ? undefined : [...line].slice(0, 120).join("");
+}
 
 /** The files in a memory folder, the index first, then by name. */
 export function listMemory(folder: string): MemoryFile[] {
@@ -69,7 +98,20 @@ export function listMemory(folder: string): MemoryFile[] {
             try {
                 const stat = statSync(join(folder, name));
 
-                return stat.isFile() ? [{ name, bytes: stat.size, at: stat.mtimeMs }] : [];
+                if (!stat.isFile()) {
+                    return [];
+                }
+
+                const preview = memoryPreview(readFileSync(join(folder, name), "utf8"));
+
+                return [
+                    {
+                        name,
+                        bytes: stat.size,
+                        at: stat.mtimeMs,
+                        ...(preview === undefined ? {} : { preview }),
+                    },
+                ];
             } catch {
                 return [];
             }
