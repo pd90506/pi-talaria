@@ -377,3 +377,12 @@ The `upstream` remote is fetch-only. Never push to it.
 7. **Open one PR** against `pd90506/pi-talaria` named "Sync upstream to <sha>". Its description lists the upstream PRs taken and each conflict and how it was resolved. Update the fork point at the top of this file after the merge.
 
 To send a fork change upstream, make a branch from `upstream/main`, cherry-pick the core commit only (C17), rename fork names, and open the PR from a fork on GitHub, never by a push to `upstream`.
+
+### A thread's checklist shows in its conversation, as a card that folds (this PR)
+
+- **What:** a thread's `project_thread checklist` shows as a card in its own conversation, at its newest update (earlier updates stay lines in their groups), as Claude's threads show theirs, instead of a list pinned above the thread in the Threads panel. The card has its header, the count, and a chevron; a tap on the head folds it, and it starts folded once every step is done. The generic part: `pocket.toolCall` takes `card(args)` (a kind of card, or nothing) and `Card` (its component, under a Guard), and the transcript draws the newest call of each kind with it (`callCard`, `newestCards` in `web/turns.js`).
+- **Why:** the person could not fold or dismiss the pinned list (2026-11-30). Pi has no built-in todo tool: its `todo.ts` example extension shows its list as each call's result in the conversation, and its plan-mode example as a widget above the editor.
+- **Files:** `web/turns.js`, `web/transcript.js`, `web/extension-ui.js`, `src/server/extensions/talaria-projects.ts` (prompt line), `talaria-projects/index.js`, `talaria-projects/style.css`, `docs/features.md`, test `talaria-projects-ui.test.ts`.
+- **Kind:** Core, web (a new `pocket.toolCall` field), and Extension. No data change.
+- **Sync:** `web/turns.js`, `web/transcript.js`, `web/extension-ui.js`.
+- **Upstream:** maybe for `card` (general, no fork names).

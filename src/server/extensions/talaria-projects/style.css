@@ -590,18 +590,22 @@
     border-bottom: 1px solid var(--hair);
 }
 
-/* A thread's checklist, under its head: the header and the count, then its steps; a tap on the head folds it. */
+/*
+ * A thread's checklist, in its conversation at its newest update, as Claude's threads show theirs: a card with the
+ * header, the count, and a chevron; a tap on the head folds it to that line. Done steps are checked, the one in
+ * progress turns, the rest are dashed circles.
+ */
 .talaria-checklist {
-    flex: none;
-    max-height: 40%;
-    overflow-y: auto;
-    padding: 6px 12px 8px;
-    border-bottom: 1px solid var(--hair);
+    margin: 4px 0;
+    padding: 8px 14px;
+    border: 1px solid var(--hair);
+    border-radius: 12px;
+    background: var(--surface, transparent);
 }
 
 .talaria-checklist-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     width: 100%;
     padding: 2px 0;
@@ -630,39 +634,86 @@
     font-variant-numeric: tabular-nums;
 }
 
+.talaria-checklist-chevron {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s ease;
+}
+
+.talaria-checklist[data-open="false"] .talaria-checklist-chevron {
+    transform: rotate(-90deg);
+}
+
 .talaria-checklist-steps {
-    margin: 4px 0 0;
+    margin: 6px 0 2px;
     padding: 0;
     list-style: none;
     font-size: 13px;
-    line-height: 19px;
+    line-height: 20px;
 }
 
 .talaria-checklist-steps li {
     display: flex;
-    gap: 8px;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 3px 0;
 }
 
 .talaria-checklist-mark {
     flex: none;
+    position: relative;
+    box-sizing: border-box;
     width: 14px;
-    text-align: center;
+    height: 14px;
+    margin-top: 3px;
+    border-radius: 50%;
+}
+
+.talaria-checklist-steps li[data-state="todo"] {
+    color: var(--muted);
+}
+
+.talaria-checklist-steps li[data-state="todo"] .talaria-checklist-mark {
+    border: 1.5px dashed var(--muted);
+}
+
+.talaria-checklist-steps li[data-state="doing"] .talaria-checklist-mark {
+    border: 1.5px solid var(--hair);
+    border-top-color: var(--accent);
+    animation: talaria-checklist-turn 0.9s linear infinite;
 }
 
 .talaria-checklist-steps li[data-state="done"] {
     color: var(--muted);
 }
 
-.talaria-checklist-steps li[data-state="done"] .talaria-checklist-mark {
+.talaria-checklist-steps li[data-state="done"] .talaria-checklist-mark::after {
+    content: "✓";
+    position: absolute;
+    inset: -3px 0 0;
     color: var(--ok);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
 }
 
-.talaria-checklist-steps li[data-state="doing"] .talaria-checklist-mark {
-    color: var(--accent);
+@keyframes talaria-checklist-turn {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
-.talaria-checklist-steps li[data-state="todo"] {
-    color: var(--muted);
+@media (prefers-reduced-motion: reduce) {
+    .talaria-checklist-steps li[data-state="doing"] .talaria-checklist-mark {
+        animation: none;
+        border-color: var(--accent);
+    }
 }
 
 .talaria-thread-head .icon-button {

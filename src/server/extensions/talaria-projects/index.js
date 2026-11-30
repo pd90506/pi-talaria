@@ -669,22 +669,87 @@ export default function setup(pocket) {
         return `${done}/${list.steps.length}${now ? ` · ${now.text}` : ""}`;
     }
 
-    /** A thread's checklist, as it posted it: its header, then each step with its mark. Folds to its line. */
-    function ChecklistCard({ list }) {
-        const [open, setOpen] = useState(true);
-        const MARKS = { done: "✓", doing: "✱", todo: "○" };
+    /**
+     * A checklist from the text a thread posted (`project_thread checklist`), as the server reads it: a header, then
+     * one step per line marked ✓, ✱, or ○. Lines without a mark after the header are left out, as a call still being
+     * written can end mid-line.
+     */
+    function parseChecklist(text) {
+        const MARKS = {
+            "✓": "done",
+            "✔": "done",
+            "✱": "doing",
+            "*": "doing",
+            "○": "todo",
+            "◯": "todo",
+        };
+        const steps = [];
+        let header = "";
+
+        for (const raw of String(text ?? "").split("\n")) {
+            const line = raw.replace(/\s+/g, " ").trim();
+            const mark = [...line][0];
+
+            if (line === "") {
+                continue;
+            }
+
+            if (MARKS[mark] === undefined) {
+                if (steps.length === 0 && header === "") {
+                    header = line;
+                }
+
+                continue;
+            }
+
+            const words = line.slice(mark.length).trim();
+
+            if (words !== "") {
+                steps.push({ state: MARKS[mark], text: words });
+            }
+        }
+
+        return { header, steps };
+    }
+
+    /** Which checklists a person folded or opened in this tab, by conversation and header: a newer update keeps it. */
+    const folds = new Map();
+
+    /**
+     * A thread's checklist in its conversation, as Claude's threads show theirs: a card at its newest update, with its
+     * header and how many steps are done, then each step with its mark. A tap on the head folds it to that line; it
+     * starts folded once every step is done.
+     */
+    function ChecklistCard({ args, streaming }) {
+        const list = parseChecklist(args.text);
+        const done = list.steps.filter((each) => each.state === "done").length;
+        const finished = list.steps.length > 0 && done === list.steps.length;
+        const key = `${pocket.conversationId() ?? ""}:${list.header}`;
+        const [open, setOpen] = useState(() => folds.get(key) ?? !finished);
+
+        if (list.steps.length === 0) {
+            return streaming
+                ? null
+                : html`<div class="talaria-checklist muted small">Checklist</div>`;
+        }
+
+        const toggle = () => {
+            folds.set(key, !open);
+            setOpen(!open);
+        };
 
         return html`<div class="talaria-checklist" data-open=${open ? "true" : "false"}>
             <button
                 type="button"
                 class="talaria-checklist-head"
                 aria-expanded=${open}
-                onClick=${() => setOpen(!open)}
+                onClick=${toggle}
             >
                 <span class="talaria-checklist-title">${list.header || "Progress"}</span>
-                <span class="talaria-checklist-count"
-                    >${checklistLine({ steps: list.steps }).split(" · ")[0]}</span
-                >
+                <span class="talaria-checklist-count">${done}/${list.steps.length}</span>
+                <svg class="talaria-checklist-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                </svg>
             </button>
             ${
                 open &&
@@ -692,9 +757,7 @@ export default function setup(pocket) {
                     ${list.steps.map(
                         (step, at) =>
                             html`<li key=${at} data-state=${step.state}>
-                                <span class="talaria-checklist-mark" aria-hidden="true"
-                                    >${MARKS[step.state]}</span
-                                >
+                                <span class="talaria-checklist-mark" aria-hidden="true"></span>
                                 <span>${step.text}</span>
                             </li>`,
                     )}
@@ -1158,7 +1221,6 @@ export default function setup(pocket) {
                     </div>`
                 }
             </div>
-            ${!helper && thread.checklist && html`<${ChecklistCard} list=${thread.checklist} />`}
             <iframe
                 key=${shown.id}
                 class="talaria-thread-frame"
@@ -1538,6 +1600,9 @@ export default function setup(pocket) {
                 ]
                     .filter((part) => part !== "")
                     .join(" · "),
+            // A thread's checklist shows in its conversation as a card, at its newest update.
+            card: (args) => (args.action === "checklist" ? "checklist" : undefined),
+            Card: ChecklistCard,
             summary: (args) =>
                 args.action === "start"
                     ? { verb: "started", noun: "thread" }

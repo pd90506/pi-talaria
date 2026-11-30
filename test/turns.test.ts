@@ -25,8 +25,10 @@ type Turns = {
     itemsOf: (
         rows: Entry[],
         partial: Entry | null,
-        options?: { prefix?: string; from?: unknown; talk?: boolean },
+        options?: { prefix?: string; from?: unknown; talk?: boolean; cards?: Set<string> },
     ) => Items;
+    setCallCard: (card: (tool: string, args: Record<string, unknown>) => unknown) => void;
+    newestCards: (entries: Entry[]) => Set<string>;
 };
 
 // A plain ES module of the web app's: a path the type checker does not follow, as it has no types of its own.
@@ -167,4 +169,42 @@ test("two inline calls with one id get keys of their own", () => {
 
     assert.equal(keys.length, 2);
     assert.equal(new Set(keys).size, 2);
+});
+
+test("a module's card shows at the newest call of its kind; the calls before stay steps in their groups", () => {
+    turns.setCallCard((tool, args) =>
+        tool === "project_thread" && args.action === "checklist"
+            ? { key: "checklist", Card: () => null }
+            : undefined,
+    );
+
+    try {
+        const list = (id: string) => call(id, "project_thread", { action: "checklist", text: id });
+        const rows = [
+            user(1),
+            answer(2, [list("first"), call("a")]),
+            answer(3, [said("Working.")], "stop"),
+            user(4),
+            answer(5, [call("b"), list("second")]),
+            answer(6, [said("Done.")], "stop"),
+        ];
+
+        assert.deepEqual(shape(turns.itemsOf(rows, null)), [
+            1,
+            "a1:0[2]",
+            "r1:0",
+            4,
+            "a4:0[1]",
+            "isecond",
+            "r4:0",
+        ]);
+        assert.deepEqual([...turns.newestCards(rows)], ["second"]);
+        // Given the newest of all the entries, rows without it show no card.
+        assert.deepEqual(
+            shape(turns.itemsOf(rows.slice(0, 3), null, { cards: new Set(["second"]) })),
+            [1, "a1:0[2]", "r1:0"],
+        );
+    } finally {
+        turns.setCallCard(() => undefined);
+    }
 });
