@@ -2139,12 +2139,18 @@ function AllSessions({ compact = false }) {
         () => needsYouCount(sessions),
         [sessions, unread, peekSeen, store.state.server],
     );
-    const count = useMemo(
-        () =>
-            sessions.filter((session) => !session.archived && session.linkedFrom === undefined)
-                .length,
-        [sessions],
-    );
+    // The count is of the sessions the list shows with no search: linked ones and those the filters that are on leave
+    // out (a project's coordinator, say) do not count.
+    const count = useMemo(() => {
+        const kept = sessionFilterTest();
+
+        return sessions.filter(
+            (session) =>
+                !session.archived &&
+                session.linkedFrom === undefined &&
+                (kept === null || kept(session)),
+        ).length;
+    }, [sessions, extensionsRev]);
     const filters = sessionFilters();
     const steers = canSteer();
     // Made again only when extensions or this person's steering change: rows keep the same action while they do not.
