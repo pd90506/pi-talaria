@@ -298,6 +298,8 @@ interface ProjectFile {
     models?: ProjectModels;
     /** The project's icon: an emoji (Project settings → General). */
     icon?: string;
+    /** True: the Projects page shows it under Pinned, first. */
+    pinned?: boolean;
     /** What the person wants to work on here, in their words (General): the coordinator and threads read it. */
     goal?: string;
     /** False: a run that meets a usage limit stops, instead of waiting for it to reset and going on. */
@@ -435,6 +437,7 @@ function readProjectFile(path: string): ProjectFile {
                 worktrees,
                 models,
                 icon,
+                pinned,
                 goal,
                 autoContinue,
                 paused,
@@ -465,6 +468,7 @@ function readProjectFile(path: string): ProjectFile {
                 ...(typeof icon === "string" && icon.trim() !== ""
                     ? { icon: [...icon.trim()].slice(0, MAX_ICON).join("") }
                     : {}),
+                ...(pinned === true ? { pinned: true } : {}),
                 ...(typeof goal === "string" && goal.trim() !== ""
                     ? { goal: goal.slice(0, MAX_GOAL) }
                     : {}),
@@ -1384,6 +1388,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     }),
                     models: file?.models ?? {},
                     ...(file?.icon === undefined ? {} : { icon: file.icon }),
+                    pinned: file?.pinned === true,
                     ...(file?.goal === undefined ? {} : { goal: file.goal }),
                     autoContinue: file?.autoContinue !== false,
                     ...(file?.paused === undefined ? {} : { paused: file.paused }),
@@ -1571,6 +1576,27 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             web.send("changed");
 
             return { ok: true };
+        });
+
+        // Pin or unpin: the Projects page lists pinned projects first, under Pinned, as Claude's does.
+        web.route("POST", "projects/:id/pin", async (request) => {
+            const { found } = await projectOfRoute(request);
+            const body = request.body as Record<string, unknown>;
+
+            if (typeof body.pinned !== "boolean") {
+                throw web.error(400, "pinned is true or false.");
+            }
+
+            updateProjectJson(found.folder, (json) => {
+                if (body.pinned === true) {
+                    json.pinned = true;
+                } else {
+                    delete json.pinned;
+                }
+            });
+            web.send("changed");
+
+            return { ok: true, pinned: body.pinned };
         });
 
         // The Artifacts tab: what the project made, its coordinator's, its threads', and their helpers', resolved ones too.

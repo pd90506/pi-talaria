@@ -133,8 +133,9 @@ test("the Projects page makes a project and opens its coordinator", real, async 
     await page.navigate(`${base}/`);
     await until(() => has('.nav-ext[title="Projects"]'), "the Projects place in the sidebar");
     await inPage(`document.querySelector('.nav-ext[title="Projects"]').click(); return "null"`);
-    await until(() => has(".talaria-new input"), "the Projects page");
-    assert.equal(await has(".talaria-projects .list-item"), false);
+    await until(() => has(".talaria-pnew"), "the Projects page");
+    assert.equal(await has(".talaria-pcard"), false);
+    assert.equal(await has(".ext-page .board-head"), false, "the page draws its own title");
 
     if (process.env.PI_TALARIA_SHOTS !== undefined) {
         const shot = await page.screenshot({ fullPage: true });
@@ -142,7 +143,9 @@ test("the Projects page makes a project and opens its coordinator", real, async 
         writeFileSync(join(process.env.PI_TALARIA_SHOTS, "empty.jpg"), shot.data, "base64");
     }
 
-    // Type a name the way a person does, then make it.
+    // New project opens a sheet with the form. Type a name the way a person does, then make it.
+    await inPage(`document.querySelector(".talaria-pnew").click(); return "null"`);
+    await until(() => has(".talaria-new input"), "the New project sheet");
     await inPage(`
         const input = document.querySelector(".talaria-new input");
         input.value = "Phone App";
@@ -198,7 +201,7 @@ test("the Projects page makes a project and opens its coordinator", real, async 
     }
 });
 
-test("the Projects page lists a project's threads by state", real, async () => {
+test("the Projects page shows cards, and pins a project under Pinned", real, async () => {
     const coordinator = app
         .sessions()
         .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"))!;
@@ -228,30 +231,22 @@ test("the Projects page lists a project's threads by state", real, async () => {
     await page.navigate(`${base}/`);
     await until(() => has('.nav-ext[title="Projects"]'), "the Projects place in the sidebar");
     await inPage(`document.querySelector('.nav-ext[title="Projects"]').click(); return "null"`);
-    await until(() => has(".talaria-review"), "the Ready for review group");
+    await until(() => has(".talaria-pcard"), "the project's card");
+    // Nothing pinned yet: the cards show with no section heading.
+    assert.equal(await has(".talaria-psection h2"), false);
+
+    // Its ⋯ menu pins it: it moves under Pinned.
+    await inPage(`document.querySelector(".talaria-pmore").click(); return "null"`);
+    await until(() => has(".talaria-pcard-host .talaria-pmenu button"), "the card's menu");
+    await inPage(
+        `document.querySelector(".talaria-pcard-host .talaria-pmenu button").click(); return "null"`,
+    );
+    await until(() => has(".talaria-psection-pinned .talaria-pcard"), "the project under Pinned");
     assert.deepEqual(
         await inPage<string[]>(
-            `return JSON.stringify([...document.querySelectorAll(".talaria-group, .talaria-thread-title")].map((each) => each.textContent.trim()))`,
+            `return JSON.stringify([...document.querySelectorAll(".talaria-psection h2")].map((each) => each.textContent.trim()))`,
         ),
-        [
-            "Ready for review",
-            "Write the notes",
-            "Idle",
-            "Count the files",
-            "Show project memory",
-            "Show your memory (kept by PiP)",
-        ],
-    );
-    // The project's memory opens in place, and says when it holds nothing yet.
-    await inPage(
-        `[...document.querySelectorAll(".talaria-toggle")].find((each) => each.textContent.includes("project memory")).click(); return "null"`,
-    );
-    await until(
-        async () =>
-            await inPage<boolean>(
-                `return JSON.stringify(document.querySelector(".talaria-memory-body")?.textContent.includes("No memory files yet.") === true)`,
-            ),
-        "the project's memory",
+        ["Pinned"],
     );
     assert.equal(
         await inPage<boolean>(
@@ -264,8 +259,16 @@ test("the Projects page lists a project's threads by state", real, async () => {
     if (process.env.PI_TALARIA_SHOTS !== undefined) {
         const shot = await page.screenshot({ fullPage: true });
 
-        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "threads.jpg"), shot.data, "base64");
+        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "pinned.jpg"), shot.data, "base64");
     }
+
+    // Unpinned again, for the tests after this one.
+    await inPage(`document.querySelector(".talaria-pmore").click(); return "null"`);
+    await until(() => has(".talaria-pcard-host .talaria-pmenu button"), "the card's menu");
+    await inPage(
+        `document.querySelector(".talaria-pcard-host .talaria-pmenu button").click(); return "null"`,
+    );
+    await until(async () => !(await has(".talaria-psection-pinned")), "the project unpinned");
 });
 
 test(
