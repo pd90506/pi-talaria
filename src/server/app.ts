@@ -921,6 +921,7 @@ export class PocketApp {
             alertOwner: (conversationId, title, body) =>
                 this.alerts.ownerAlert(conversationId, title, body),
             heldBack: (conversationId) => this.spend.heldBack(conversationId),
+            holdWork: (hold) => this.spend.hold(hold),
             inbox: Object.freeze({
                 deliver: (target: ConversationId, delivery: InboxDelivery) =>
                     this.inbox.deliver(target, delivery),
@@ -1797,6 +1798,8 @@ export class PocketApp {
 
         if (changed.size > 0) {
             this.#scheduleSessions();
+            // A hold may be on a limit wait (a project that does not continue by itself when a limit resets).
+            this.spend.recheck();
         }
     }
 

@@ -668,6 +668,18 @@ export interface PocketHost {
      * spend limit its session or whoever pays there reached. Undefined when it may.
      */
     heldBack(conversationId: ConversationId): string | undefined;
+    /**
+     * Hold work back for a reason of the extension's own (a paused project, say). `hold` gets a conversation and its
+     * session, and answers why work there may not go on now, in a few words ("this project is paused"), or undefined.
+     * Held work is refused as work past a spend limit is: a person's message, a linked session's, a schedule's. A run
+     * that goes on is stopped, with a notice, when `recheck` is called, when a spend limit changes, and when a wait for
+     * a provider's limit begins or ends. Keep `hold` quick and synchronous. `release` stops holding: pass it to
+     * `web.onDispose`. Undefined on a server started before it. @experimental
+     */
+    holdWork?(hold: (conversationId: number, session: number) => string | undefined): {
+        release: () => void;
+        recheck: () => void;
+    };
     /** Call `listener` whenever the owner changes a spend limit; returns how to stop. */
     onLimitsChanged(listener: () => void): () => void;
     /**
