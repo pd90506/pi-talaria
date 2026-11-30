@@ -3184,6 +3184,27 @@ export interface Pocket {
      */
     openConversation(id: number | string, options?: { artifact?: string; version?: number }): void;
     /**
+     * Opens the app's viewer on an artifact of any session over the page this tab is on, without going to that session,
+     * so closing it shows this page again as it was. `entry` is a row of an artifact list (as `GET artifacts` gives):
+     * `versionList` names the versions to pick among, and `options.version` the one to show (else `current`). In the
+     * session that made it, it is the usual viewer. The server still checks access to the page. A bad session or id
+     * throws.
+     * @since 0.31.0
+     * @experimental
+     */
+    openArtifact(
+        entry: {
+            session: number | string;
+            id: string;
+            title?: string;
+            type?: string;
+            sessionTitle?: string;
+            current?: number;
+            versionList?: number[];
+        },
+        options?: { version?: number },
+    ): void;
+    /**
      * Archives a session, or brings it back with `archived` false, as the session list's Archive does. The server
      * checks that the person may. Rejects with the server's words.
      * @since 0.31.0

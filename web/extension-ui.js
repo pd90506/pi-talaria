@@ -31,6 +31,7 @@ import {
     navigate,
     notify,
     onExtensionEvent,
+    openArtifactOver,
     openSheet,
     panelsBeside,
     store,
@@ -1208,6 +1209,49 @@ function pocketFor(record) {
                               ...(Number.isSafeInteger(version) && version > 0 ? { version } : {}),
                           },
                       },
+            );
+        },
+        /**
+         * Open the app's viewer on an artifact of any session over the page this tab is on, without going to that
+         * session, so closing it comes back here as it was. `entry` is a row of an artifact list (`session`, `id`,
+         * `title`, `type`, `current`, `versionList`); the server still checks access to its page.
+         */
+        openArtifact: (entry, options) => {
+            tick(record);
+
+            const session =
+                typeof entry?.session === "string" && /^[1-9]\d*$/.test(entry.session)
+                    ? Number(entry.session)
+                    : entry?.session;
+
+            if (typeof session !== "number" || !Number.isSafeInteger(session) || session <= 0) {
+                throw new Error("pocket.openArtifact: give the artifact's session, a positive id");
+            }
+
+            if (typeof entry.id !== "string" || entry.id === "") {
+                throw new Error("pocket.openArtifact: give the artifact's id");
+            }
+
+            const versionList = Array.isArray(entry.versionList)
+                ? entry.versionList.filter((each) => Number.isSafeInteger(each) && each > 0)
+                : [];
+            const current =
+                Number.isSafeInteger(entry.current) && entry.current > 0
+                    ? entry.current
+                    : versionList.at(-1);
+            const version = options?.version;
+
+            openArtifactOver(
+                {
+                    session,
+                    id: entry.id,
+                    title: typeof entry.title === "string" ? entry.title : entry.id,
+                    type: typeof entry.type === "string" ? entry.type : "",
+                    sessionTitle: typeof entry.sessionTitle === "string" ? entry.sessionTitle : "",
+                    current,
+                    versionList: versionList.length > 0 ? versionList : current ? [current] : [],
+                },
+                Number.isSafeInteger(version) && version > 0 ? version : current,
             );
         },
         /** Archive a session, or bring it back with `archived` false: as the session list's Archive does, without its undo. */

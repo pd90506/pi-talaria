@@ -195,10 +195,17 @@ function sheetBody(sheet) {
         case "all-artifacts":
             body = html`<${AllArtifactsSheet} />`;
             break;
+        // `session`: an artifact of another session, shown over this page (`openArtifactOver`).
         case "viewer":
-            body = view.conversation
-                ? html`<${ArtifactViewer} id=${sheet.id} version=${sheet.version} />`
-                : null;
+            body =
+                view.conversation || sheet.session !== undefined
+                    ? html`<${ArtifactViewer}
+                          id=${sheet.id}
+                          version=${sheet.version}
+                          session=${sheet.session}
+                          known=${sheet.known}
+                      />`
+                    : null;
             break;
         case "artifact-share":
             body = view.conversation

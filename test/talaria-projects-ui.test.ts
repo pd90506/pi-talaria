@@ -774,6 +774,35 @@ test(
                 "the thread's artifact in the Artifacts tab",
             );
 
+            // A tap shows it over the coordinator, not in its thread; closing it comes back to the Artifacts tab.
+            await inPage(
+                `[...document.querySelectorAll(".talaria-artifact")].find((each) => each.textContent.includes("The notes, as a page")).click(); return "null"`,
+            );
+            await until(() => has(".viewer iframe"), "the artifact's viewer");
+            assert.equal(
+                await inPage<string>(`return JSON.stringify(location.pathname)`),
+                `/s/${coordinator.id}`,
+                "the viewer opens over the coordinator",
+            );
+            assert.match(
+                await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".viewer iframe").getAttribute("src"))`,
+                ),
+                new RegExp(`^/a/${thread.id}/notes-page/1`),
+            );
+            assert.equal(
+                await has(".viewer button[title^='Go to']"),
+                true,
+                "it can go to its thread",
+            );
+            await inPage(`document.querySelector(".viewer-close").click(); return "null"`);
+            await until(async () => !(await has(".viewer")), "the viewer closes");
+            assert.equal(
+                await inPage<string>(`return JSON.stringify(location.pathname)`),
+                `/s/${coordinator.id}`,
+            );
+            assert.equal(await has(".talaria-artifact"), true, "still the Artifacts tab");
+
             if (process.env.PI_TALARIA_SHOTS !== undefined) {
                 await new Promise((resolve) => setTimeout(resolve, 800));
                 const shot = await page.screenshot({});
