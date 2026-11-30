@@ -2274,6 +2274,14 @@ export class PocketApp {
         return false;
     }
 
+    /** A person's new name: kept, and every tab hears of it (their own as `users`, which carries them too). */
+    rename(user: User, name: string) {
+        this.config.updateUser(user.id, { name });
+        this.#peopleChanged();
+
+        return helloUser(this.config.userById(user.id) ?? user);
+    }
+
     /** Someone came, went, or changed: remember when they were last here and tell everyone. */
     #peopleChanged(userId?: string): void {
         if (userId !== undefined && this.config.userById(userId) !== undefined) {

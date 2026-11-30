@@ -128,10 +128,13 @@ export class Alerts {
             .find((entry) => entry?.kind === "assistant");
 
         // A run that failed before any answer (its compaction failed, its model is gone) leaves the last answer as it
-        // was: the failure says what happened, not that answer.
+        // was: the failure says what happened, not that answer. A run a tool ended on purpose (a quiet end, with
+        // nothing for the person) has no answer to tell.
         if (
             failure === undefined &&
-            (last?.kind !== "assistant" || last.stopReason === "aborted")
+            (last?.kind !== "assistant" ||
+                last.stopReason === "aborted" ||
+                last.stopReason === "toolUse")
         ) {
             return;
         }

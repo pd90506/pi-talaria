@@ -21,10 +21,12 @@ import { after, before, test } from "node:test";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { SubagentsDoc } from "../src/server/docs.ts";
+import { sessionMessages } from "../src/server/session-messages.ts";
 
 let app: App;
 let tools: string[] | undefined;
 let brief = "Check it.";
+let kind: string | undefined;
 
 const model = scriptedModel((request) => {
     const { role, text } = lastText(request as never);
@@ -35,6 +37,7 @@ const model = scriptedModel((request) => {
             name: "helper",
             message: brief,
             ...(tools === undefined ? {} : { tools }),
+            ...(kind === undefined ? {} : { kind }),
         };
 
         return fauxAssistantMessage(
@@ -140,6 +143,33 @@ test("an explicit list also gets tools marked for every subagent, but not other 
     assert.ok(offered.includes("bash"));
     assert.ok(offered.includes("test_always"));
     assert.ok(!offered.includes("test_optional"));
+});
+
+test("kind explore: only the parent's read and search tools, and a brief that says to change nothing", async () => {
+    kind = "explore";
+
+    try {
+        const { child, agent } = await spawn(undefined);
+        const offered = agent.tools.map((tool) => tool.name);
+
+        // Of the read and search tools, those the parent has: here read and bash.
+        assert.ok(offered.includes("read"));
+        assert.ok(offered.includes("bash"));
+
+        assert.ok(!offered.includes("edit"));
+        assert.ok(!offered.includes("write"));
+        assert.ok(!offered.includes("test_optional"));
+        // Marked tools still come along.
+        assert.ok(offered.includes("test_always"));
+
+        const { messages } = await sessionMessages(app, child, { limit: 10 });
+        const first = JSON.stringify(messages);
+
+        assert.match(first, /You are an explorer: read and search only/);
+        assert.match(first, /Check it\./);
+    } finally {
+        kind = undefined;
+    }
 });
 
 test("the model is not told about marked tools in the tool prompt or spawn result", async () => {

@@ -432,3 +432,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Core, C10 for the bar (`web/subagents.js` is the app's own); Extension, C6 for the menu (it calls the app's own route, as the Plugins page does). No data change.
 - **Sync:** `SubagentsBar` in `web/subagents.js`.
 - **Upstream:** maybe for the bar.
+
+### Threads use subagents when it helps; reports are the coordinator's to weigh (this PR)
+
+- **What:** a linked session's run end is no report while its subagents work or their reports wait to go to it (`#helpersAtWork` in `linked-sessions.ts`): their reports wake it, and the end of that run reports. A run that a tool ends (a round whose calls all `terminate`) has no final answer: no report, and no "Pi finished" push (`alerts.ts`). `project_thread quiet` is that tool: a thread ends a run with nothing for the coordinator, and the coordinator ends one with no reply to the person. The coordinator's rules now weigh each report (finished, failed, needs the person, or found what they asked: reply; progress: `quiet`), as Claude Projects' coordinator does; a thread's rules say a run's end is not a final report. The `subagent` tool's description says when to use one (as Claude Code's subagent descriptions do), and `kind: "explore"` gives a subagent only its parent's read and search tools, with a brief to change nothing.
+- **Why:** threads rarely used subagents (user, 2026-11-30): the tool said only how, and a thread that stopped to wait for one sent the coordinator a half answer as its final report, then another; every stop forced a report the coordinator had to pass on.
+- **Files:** `src/server/linked-sessions.ts`, `src/server/alerts.ts`, `src/server/extensions/subagents.ts`, `src/server/extensions/talaria-projects.ts`, tests `linked-report-hold.test.ts`, `subagent-tools.test.ts`, `talaria-projects.test.ts`.
+- **Kind:** Core, C7, for the report hold, the terminated-run rule, and the push; Extension, C6, for `quiet`, the rules, and `kind`. No stored data changes.
+- **Sync:** `linked-sessions.ts` (`#reportUnlessPersonal`, `#report`), `alerts.ts` (`#pushDone`).
+- **Upstream:** yes for the report hold (upstream's leads get the same half answers); maybe for `kind: "explore"`.

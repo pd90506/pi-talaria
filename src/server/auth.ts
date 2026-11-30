@@ -123,6 +123,18 @@ export class Auth {
         return this.#config.userByToken(token) ?? this.#tailscaleOwner(request);
     }
 
+    /**
+     * How this request is known to be its person: by the Tailscale login `tailscale serve` vouches for, or by the
+     * sign-in key the browser keeps. Settings > Account says which.
+     */
+    recognizedBy(request: IncomingMessage): { by: "tailscale"; login: string } | { by: "key" } {
+        const user = this.#tailscaleOwner(request);
+
+        return user === undefined || this.#tailscaleLogin === undefined
+            ? { by: "key" }
+            : { by: "tailscale", login: this.#tailscaleLogin };
+    }
+
     #tailscaleOwner(request: IncomingMessage): User | undefined {
         if (this.#tailscaleLogin === undefined) {
             return undefined;
