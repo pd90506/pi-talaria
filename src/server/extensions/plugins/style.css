@@ -457,6 +457,20 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    cursor: pointer;
+}
+
+/* The app gives every input a full width and padding: a checkbox keeps its own size, beside its words. */
+.plugins-check input[type="checkbox"] {
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 0;
+}
+
+/* A key field drawn as dots without being a password field, so password managers leave it alone. */
+.plugins-secret {
+    -webkit-text-security: disc;
 }
 
 .plugins-bad {
