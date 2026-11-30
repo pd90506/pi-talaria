@@ -37,6 +37,27 @@ function lanAddresses(): string[] {
         .map((net) => net!.address);
 }
 
+/** The longest name a person may give themselves. */
+export const MAX_NAME = 60;
+
+/** A name as a person typed it: one line, its spaces tidied, not empty and not too long. */
+export function displayName(value: unknown): string {
+    const name = String(value ?? "")
+        .replace(/\p{Cc}/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (name === "") {
+        throw new HttpError(400, "A name can't be empty");
+    }
+
+    if ([...name].length > MAX_NAME) {
+        throw new HttpError(400, `A name can be at most ${MAX_NAME} characters`);
+    }
+
+    return name;
+}
+
 /** The `/api` routes. Each HTTP handler makes its own, and its event streams live as long as it does. */
 export function createApi(options: HttpOptions, auth: Auth) {
     const { app } = options;
@@ -113,8 +134,19 @@ export function createApi(options: HttpOptions, auth: Auth) {
             return poll(request, response, url, user);
         }
 
-        if (first === "me" && method === "GET") {
-            return json(response, 200, await app.hello(user));
+        if (first === "me" && second === undefined && method === "GET") {
+            return json(response, 200, {
+                ...(await app.hello(user)),
+                recognizedBy: auth.recognizedBy(request),
+            });
+        }
+
+        // The owner's own name: what the app shows for them, and what Pi calls them.
+        if (first === "me" && second === undefined && method === "PATCH") {
+            requireOwner(user);
+            const body = await readJson<{ name?: unknown }>(request);
+
+            return json(response, 200, { user: app.rename(user, displayName(body.name)) });
         }
 
         if (first === "folder-favorites" && second === undefined && method === "GET") {
