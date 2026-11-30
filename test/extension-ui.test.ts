@@ -90,6 +90,7 @@ const POCKET_MEMBERS: Record<keyof Pocket, true> = {
     insertText: true,
     pip: true,
     arrange: true,
+    hideCommands: true,
     toolCall: true,
     openPage: true,
     closePage: true,

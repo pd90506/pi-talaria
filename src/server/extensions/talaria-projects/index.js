@@ -97,6 +97,20 @@ function ago(at) {
     return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 }
 
+/** The message box's commands a coordinator goes without (`pocket.hideCommands`); `skill:*` is every skill. */
+const COORDINATOR_HIDDEN = [
+    "new",
+    "cwd",
+    "plan",
+    "until",
+    "watch",
+    "branch",
+    "changes",
+    "browser",
+    "trust",
+    "skill:*",
+];
+
 export default function setup(pocket) {
     const { html, useEffect, useState, Loader, Icon } = pocket;
 
@@ -189,6 +203,15 @@ export default function setup(pocket) {
     }
 
     pocket.on("changed", () => void refresh());
+
+    // A coordinator organizes and threads do the work: the message box leaves out the commands for working in a folder
+    // (a new session there, another folder or branch, plan mode, /until, /watch, the browser) and Pi's skills, which a
+    // coordinator does not load.
+    pocket.hideCommands((id) =>
+        (latest?.projects ?? []).some((project) => project.coordinator === id)
+            ? COORDINATOR_HIDDEN
+            : [],
+    );
 
     /** The session this tab shows, kept current. */
     function useShown() {

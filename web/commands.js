@@ -1,5 +1,6 @@
 // Slash commands in the message box ("/compact", "/model sonnet", …). They run here in the app and are never sent to Pi.
 import { browserAvailable, openInBrowser, toggleBrowser } from "./browser.js";
+import { hiddenCommands, isHidden } from "./command-limits.js";
 import { filesAvailable, toggleFiles } from "./files-panel.js";
 import { branchAvailable } from "./sheets/branch.js";
 import { askPip, openPip, pipAvailable } from "./pip.js";
@@ -75,13 +76,17 @@ function templates() {
         return [];
     }
 
-    return cached.list.map((template) => ({
-        name: template.name,
-        args: template.argumentHint ?? "",
-        description: template.description,
-        template: true,
-        skill: template.skill === true,
-    }));
+    const hidden = hiddenCommands(store.state.conversationId);
+
+    return cached.list
+        .filter((template) => !isHidden(hidden, template.name))
+        .map((template) => ({
+            name: template.name,
+            args: template.argumentHint ?? "",
+            description: template.description,
+            template: true,
+            skill: template.skill === true,
+        }));
 }
 
 /** A path as the conversation means it: absolute, `~/…`, or relative to its working directory. */
@@ -430,10 +435,14 @@ function extensionCommands() {
         }));
 }
 
-const available = () => [
-    ...COMMANDS.filter((command) => command.available?.() ?? true),
-    ...extensionCommands(),
-];
+const available = () => {
+    const hidden = hiddenCommands(store.state.conversationId);
+
+    return [
+        ...COMMANDS.filter((command) => command.available?.() ?? true),
+        ...extensionCommands(),
+    ].filter((command) => !isHidden(hidden, command.name));
+};
 
 /** The command a message runs, or null for a message to Pi (such as one starting with a path like /etc/hosts). */
 export function parseCommand(text) {

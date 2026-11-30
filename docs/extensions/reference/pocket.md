@@ -670,6 +670,16 @@ Since 0.19.0 · Experimental
 
 Hides or reorders the items of a slot, the app's own too, in the tabs that load the module. A second call for the same slot replaces the first. `remove` takes it back. When two modules arrange one slot, the one later in the server's order of modules wins. Fixed items always show, in their own places. See [Slots](#slots), [`SlotName`](#slotname), and [`Arrangement`](#arrangement).
 
+### `hideCommands`
+
+```ts
+hideCommands(hide: (conversationId: number) => readonly string[] | undefined): { remove(): void };
+```
+
+Since 0.31.0 · Experimental
+
+Hides commands of the message box in the sessions you choose, in the tabs that load the module. `hide` gets a conversation id and gives the names to hide there: the app's commands (`new`, `cwd`), extensions' commands, prompt templates, or `skill:*` for every skill. A hidden command does not show in the list, and typing it sends the text to Pi as a message. A second call replaces the first. `remove` takes it back. Projects uses it to leave out of a coordinator the commands for working in a folder.
+
 ### `toolCall`
 
 ```ts

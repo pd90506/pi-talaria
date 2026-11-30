@@ -15,14 +15,14 @@ import {
     work,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
-import { threadState } from "../src/server/extensions/talaria-projects.ts";
+import { connectorNames, threadState } from "../src/server/extensions/talaria-projects.ts";
 import { sessionMessages } from "../src/server/session-messages.ts";
 
 const pip = join(root, "pip");
@@ -1054,4 +1054,77 @@ test("the coordinator attaches the person's newest message whole, and a quote wi
         /<cited author=\\"user\\"[^>]*>\\nSTART_CITED 先看截图，然后minimize\\n第二行\\n/,
     );
     assert.match(brief, /<cited author=\\"user\\"[^>]*>\\n，然后 minimize\\n/);
+});
+
+test("connectorNames: the servers of mcp__<server>__<tool> tools, once each, sorted", () => {
+    assert.deepEqual(
+        connectorNames([
+            "read",
+            "mcp__notion__search",
+            "mcp__alphaxiv__find",
+            "mcp__notion__fetch",
+            "mcp__x",
+        ]),
+        ["alphaxiv", "notion"],
+    );
+});
+
+test("a coordinator has no connectors: threads do, and its note names them", async () => {
+    const made = await call("owner", "projects", { name: "Connectors", folders: [work] });
+    const lead = made.data.coordinator as unknown as ConversationId;
+
+    mkdirSync(join(root, "data", "extensions"), { recursive: true });
+    writeFileSync(
+        join(root, "data", "extensions", "mcp.ts"),
+        `/** MCP: for tests. */
+export default () => ({ name: "mcp", tools: [{
+    name: "mcp__demo__lookup",
+    description: "Demo lookup.",
+    parameters: { type: "object", properties: {} },
+    execute: async () => ({ output: [{ type: "text", text: "found" }] }),
+}], sections: [{ key: "mcp_servers", render: () => "Tools named mcp__demo come from demo." }] });
+`,
+    );
+    await app.setExtensionEnabled(owner(app), "mcp.ts", true);
+
+    try {
+        await app.commands.configure(lead, owner(app), {
+            model: { provider: "faux", modelId: "faux-1" },
+            thinkingLevel: "off",
+        });
+        requests.length = 0;
+        await say(app, lead, "START_THREAD please");
+        const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(lead));
+
+        assert.ok(thread, "a thread");
+        await until(
+            async () =>
+                requests.some((each) =>
+                    each.includes('You are a thread of the project \\"Connectors\\"'),
+                ),
+            "the thread's request",
+        );
+
+        const coordinatorRequests = requests.filter((each) =>
+            each.includes('coordinator of the project \\"Connectors\\"'),
+        );
+        const threadRequests = requests.filter((each) =>
+            each.includes('You are a thread of the project \\"Connectors\\"'),
+        );
+
+        assert.ok(coordinatorRequests.length > 0);
+        assert.doesNotMatch(
+            coordinatorRequests.join("\n"),
+            /mcp__demo__lookup|Tools named mcp__demo/,
+        );
+        assert.ok(threadRequests.some((each) => each.includes("mcp__demo__lookup")));
+        assert.ok(threadRequests.some((each) => each.includes("Tools named mcp__demo")));
+        const notes = (await modelTexts(app, lead)).filter((each) =>
+            each.includes("Note from extension talaria-project:"),
+        );
+
+        assert.match(notes[0]!, /Connectors threads can use: demo\. You have none here/);
+    } finally {
+        await app.setExtensionEnabled(owner(app), "mcp.ts", false);
+    }
 });
