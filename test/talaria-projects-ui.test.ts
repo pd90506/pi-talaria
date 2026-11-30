@@ -925,8 +925,8 @@ test(
                 await inPage<number>(
                     `return JSON.stringify(document.querySelectorAll(".talaria-ps-select-button").length)`,
                 ),
-                3,
-                "coordinator, threads, and subagents",
+                4,
+                "coordinator, threads, subagents, and explore",
             );
             await inPage(
                 `document.querySelector('[aria-label="Coordinator model"]').click(); return "null"`,

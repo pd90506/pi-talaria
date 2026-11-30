@@ -16,11 +16,13 @@ test("project.json keeps only good model entries", () => {
             coordinator: { model: "p/a", thinking: "medium" },
             threads: { model: "p/b", thinking: "loud" },
             subagents: { model: "p/c", thinking: "low" },
+            explore: { model: "p/d" },
         }),
         {
             coordinator: { model: "p/a", thinking: "medium" },
             threads: { model: "p/b" },
             subagents: { model: "p/c", thinking: "low" },
+            explore: { model: "p/d" },
         },
     );
 });

@@ -1104,7 +1104,11 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
     // The subagents module asks which model a session's subagents start on when Pi names none: the project's choice.
     web?.provide({
-        subagentModel: (session: number) => projectOfSession(session)?.file.models?.subagents,
+        subagentModel: (session: number, kind?: string) => {
+            const models = projectOfSession(session)?.file.models;
+
+            return kind === "explore" ? (models?.explore ?? models?.subagents) : models?.subagents;
+        },
     });
 
     // A paused project does no work; one that does not continue by itself stops a run that waits for a usage limit.

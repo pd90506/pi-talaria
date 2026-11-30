@@ -245,6 +245,10 @@ before(async () => {
             return call("project_thread", { action: "debug", project: "my-app", to: "chat" });
         }
 
+        if (role === "user" && text.includes("EXPLORE_IT")) {
+            return call("explore", { question: "Where is the parser?" });
+        }
+
         if (role === "user" && text.includes("SPAWN_HELPER")) {
             return call("subagent", { action: "spawn", name: "helper", message: "Look." });
         }
@@ -542,6 +546,35 @@ test("a thread's subagents start on the project's model for subagents, which nee
     assert.equal(agent?.model?.modelId, "faux-2");
     assert.equal(agent?.thinkingLevel, "off");
     await until(() => !app.isBusy(thread.id as never) && !app.isBusy(child!), "the work to end");
+
+    // explore has its own: one set for it wins over the subagents' one.
+    assert.equal(
+        (
+            await call("owner", "projects/my-app/models", {
+                subagents: { model: "faux/faux-2" },
+                explore: { model: "faux/faux-native" },
+            })
+        ).status,
+        200,
+    );
+    await say(app, thread.id as never, "EXPLORE_IT");
+
+    let explorer: ConversationId | undefined;
+
+    await until(async () => {
+        const agents =
+            (await app.harness.snapshot(SubagentsDoc, thread.id as never, context))?.agents ?? {};
+
+        explorer = Object.entries(agents).find(([name]) => name.startsWith("explore-"))?.[1]
+            .conversationId;
+
+        return explorer !== undefined;
+    }, "the explorer");
+    assert.equal((await app.agentState(explorer!))?.model?.modelId, "faux-native");
+    await until(
+        () => !app.isBusy(thread.id as never) && !app.isBusy(explorer!),
+        "the search to end",
+    );
     assert.equal((await call("owner", "projects/my-app/models", {})).status, 200);
 });
 

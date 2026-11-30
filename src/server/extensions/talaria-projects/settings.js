@@ -449,6 +449,7 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                 coordinator: project.models?.coordinator ?? null,
                 threads: project.models?.threads ?? null,
                 subagents: project.models?.subagents ?? null,
+                explore: project.models?.explore ?? null,
                 [role]: clean,
             };
 
@@ -581,7 +582,7 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                           <//>
                           <${Row}
                               title="Subagents"
-                              detail="Helpers that threads start (subagent, explore) run on it unless a thread picks another."
+                              detail="Helpers that threads start for review, planning, or other work run on it unless a thread picks another."
                           >
                               <${ModelPicker}
                                   role="Subagents"
@@ -589,6 +590,18 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                                   models=${models}
                                   unset="Same as their thread"
                                   change=${(next) => changeModel("subagents", next)}
+                              />
+                          <//>
+                          <${Row}
+                              title="Explore"
+                              detail="Read-only search helpers (explore). A fast model suits them."
+                          >
+                              <${ModelPicker}
+                                  role="Explore"
+                                  choice=${project.models?.explore ?? null}
+                                  models=${models}
+                                  unset="Same as subagents"
+                                  change=${(next) => changeModel("explore", next)}
                               />
                           <//>
                       </div>`

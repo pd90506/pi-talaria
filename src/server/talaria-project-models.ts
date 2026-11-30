@@ -11,6 +11,8 @@ export type ProjectModels = {
     coordinator?: ModelChoice;
     threads?: ModelChoice;
     subagents?: ModelChoice;
+    /** The explore helpers' own (`kind: "explore"`): a fast one suits search. Unset: `subagents`'. */
+    explore?: ModelChoice;
 };
 
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -39,11 +41,12 @@ export function parseProjectModels(value: unknown): ProjectModels | undefined {
         return undefined;
     }
 
-    const { coordinator, threads, subagents } = value as Record<string, unknown>;
+    const { coordinator, threads, subagents, explore } = value as Record<string, unknown>;
     const parsed: ProjectModels = {
         ...(choiceOf(coordinator) === undefined ? {} : { coordinator: choiceOf(coordinator)! }),
         ...(choiceOf(threads) === undefined ? {} : { threads: choiceOf(threads)! }),
         ...(choiceOf(subagents) === undefined ? {} : { subagents: choiceOf(subagents)! }),
+        ...(choiceOf(explore) === undefined ? {} : { explore: choiceOf(explore)! }),
     };
 
     return Object.keys(parsed).length === 0 ? undefined : parsed;
@@ -62,7 +65,7 @@ export function checkProjectModels(
 ): ProjectModels {
     const out: ProjectModels = {};
 
-    for (const role of ["coordinator", "threads", "subagents"] as const) {
+    for (const role of ["coordinator", "threads", "subagents", "explore"] as const) {
         const given = body[role];
 
         if (given === undefined || given === null) {

@@ -1698,10 +1698,11 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
                     | {
                           subagentModel?: (
                               session: number,
+                              kind?: string,
                           ) => { model: string; thinking?: string } | undefined;
                       }
                     | undefined
-            )?.subagentModel?.(Number(api.conversationId));
+            )?.subagentModel?.(Number(api.conversationId), explore ? "explore" : undefined);
             const presetRef = preset === undefined ? undefined : refOf(preset.model);
 
             // Work goes to a subagent only on a model the owner's list holds, or, with no list, this session's own: one
