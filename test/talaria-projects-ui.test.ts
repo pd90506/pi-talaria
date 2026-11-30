@@ -993,6 +993,20 @@ test(
                     ),
                 "the search box to take the focus",
             );
+            // A list longer than its box scrolls: its rows keep their height (they once squeezed to fit).
+            const heights = await inPage<number[]>(`
+            document.querySelector(".talaria-ps-select-list").style.maxHeight = "60px";
+            return JSON.stringify(
+                [...document.querySelectorAll(".talaria-ps-option")].map(
+                    (each) => each.getBoundingClientRect().height,
+                ),
+            );
+        `);
+
+            assert.ok(
+                heights.length > 1 && heights.every((height) => height >= 28),
+                JSON.stringify(heights),
+            );
             await inPage(`
             const input = document.querySelector(".talaria-ps-select-pop input");
             input.value = "faux-2";
