@@ -98,7 +98,7 @@ if (host !== null) {
 const MAX_MENU_TITLE = 40;
 
 /**
- * The embedder's group for the app menu: its title (`menuTitle()`, such as the app's name), or none, and its items
+ * The embedder's group, a section of Settings: its title (`menuTitle()`, such as the app's name), or none, and its items
  * (`menuItems()`), such as its own settings.
  */
 export function hostMenu() {

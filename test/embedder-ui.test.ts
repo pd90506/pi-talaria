@@ -162,25 +162,24 @@ test(
         item.run();
     `);
         assert.deepEqual(await inPage(`return JSON.stringify(embedderTest.invoked)`), ["settings"]);
-        await page.evaluate(`(await import("/store.js")).openSheet({ type: "app-menu" })`);
+        await page.evaluate(`(await import("/store.js")).openSheet({ type: "settings" })`);
         await until(
             () =>
                 inPage<boolean>(
-                    `return JSON.stringify(document.querySelectorAll(".sheet .group-title").length > 0)`,
+                    `return JSON.stringify(document.querySelectorAll(".settings-nav-item").length > 0)`,
                 ),
-            "the menu",
+            "Settings",
         );
-        const groups = await inPage<string[]>(
-            `return JSON.stringify([...document.querySelectorAll(".sheet .group-title")].map((each) => each.textContent.trim()))`,
+        const sections = await inPage<string[]>(
+            `return JSON.stringify([...document.querySelectorAll(".settings-nav-item")].map((each) => each.textContent.trim()))`,
         );
 
+        // The embedder's group is the last section of Settings, under its title.
         assert.equal(
-            groups.at(-1),
+            sections.at(-1),
             "Pi Pocket GUI",
             "the embedder's group comes last, under its title",
         );
-        // The app menu's own rows have no title: the embedder's group is the one titled.
-        assert.deepEqual(groups, ["Pi Pocket GUI"]);
         await page.evaluate(`(await import("/store.js")).closeSheet()`);
         assert.equal(
             await inPage(`return JSON.stringify(embedderTest.pinned.at(-1)[0].state)`),
