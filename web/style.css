@@ -19153,6 +19153,57 @@ textarea.notes {
     color: var(--text);
 }
 
+/* Account: who you are, as Claude's profile shows it: your initial in a circle, your name, and what you are here. */
+.settings-profile {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 0 6px;
+}
+
+.settings-avatar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: 600 18px/1 var(--sans);
+}
+
+.settings-profile-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.settings-profile-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.settings-profile-role {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.settings-name-input {
+    width: 240px;
+    padding: 0.4rem 0.65rem;
+    font-size: 14px;
+}
+
+.settings-row-value {
+    color: var(--muted);
+}
+
 /* Rows as Claude has them: a name, a line on what it does, and its control on the right, between hairlines. */
 .settings-rows {
     display: flex;
@@ -19287,7 +19338,14 @@ textarea.notes {
     .settings-row {
         gap: 12px;
     }
-    .settings-row:has(.settings-row-control .segmented) {
+    .settings-row:has(.settings-row-control .segmented),
+    .settings-row:has(.settings-name-input) {
         flex-wrap: wrap;
+    }
+    .settings-name-input {
+        width: 100%;
+    }
+    .settings-row:has(.settings-name-input) .settings-row-control {
+        flex: 1 1 100%;
     }
 }

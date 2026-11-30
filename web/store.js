@@ -243,6 +243,7 @@ const FOLDED_LINKED_KEY = "pocket.foldedLinked";
 export const store = {
     state: {
         me: undefined, // undefined: unknown, null: signed out
+        recognizedBy: null, // { by: "tailscale", login } or { by: "key" }, once `/api/me` answers
         users: [],
         models: [],
         /** This tab's shared model refresh state and last result (`model-refresh.js`). */
@@ -1761,7 +1762,16 @@ const handlers = {
     // A session or subagent as its live row shows it (`on-screen.js`): kept after it scrolls away, as its last look.
     peek: (data) =>
         store.set((state) => ({ peeks: { ...state.peeks, [data.conversationId]: data } })),
-    users: (users) => setChanged({ users: keptEach(store.state.users, users) }),
+    // The list carries this person too: a new name they gave themselves in another tab shows here at once.
+    users: (users) => {
+        const { me } = store.state;
+        const mine = me ? users.find((each) => each.id === me.id) : undefined;
+
+        setChanged({
+            users: keptEach(store.state.users, users),
+            ...(mine && mine.name !== me.name ? { me: { ...me, name: mine.name } } : {}),
+        });
+    },
     // Not this person's to see (any more), or gone: nothing of it stays in this tab, kept or shown.
     missing: (data) => {
         keptViews.delete(data.conversationId);
@@ -2596,6 +2606,8 @@ export async function start() {
 
         store.set({
             me: hello.user,
+            // How the server knows this browser is its person (Settings > Account): its Tailscale login or a key.
+            recognizedBy: hello.recognizedBy ?? null,
             users: hello.users,
             models: hello.models,
             server: keptServer(store.state.server, hello.server, asked),

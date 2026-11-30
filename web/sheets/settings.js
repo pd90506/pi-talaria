@@ -57,22 +57,153 @@ function Inline({ children }) {
     return html`<${SheetInline.Provider} value=${true}>${children}<//>`;
 }
 
-function AccountSection() {
-    const { me } = store.state;
-    const role = { owner: "Owner", member: "Member", viewer: "Viewer" }[me?.role] ?? me?.role ?? "";
+/** The longest name, as the server allows it (`MAX_NAME` in `api.ts`). */
+const MAX_NAME = 60;
 
-    return html`<div class="settings-rows">
-        <${SettingsRow} title=${me?.name ?? "You"} detail=${role && `Signed in as ${role.toLowerCase()}`} />
-        <${SettingsRow}
-            title="Sign in another device"
-            detail="A one-time link and code, as a QR code too, that signs another device in as you."
-        >
-            <${RowButton} label="Show code" onClick=${() => openSheet({ type: "device" })} />
-        <//>
-        <${SettingsRow} title="Sign out" detail="Sign this browser out. What it kept of your sessions goes too.">
-            <${RowButton} label="Sign out" kind="danger" onClick=${signOut} />
-        <//>
-    </div>`;
+/** The owner's name, in a field that saves when it is left or Enter is pressed; Escape puts the saved one back. */
+function NameField({ name }) {
+    const [draft, setDraft] = useState(name);
+    const [saving, setSaving] = useState(false);
+    const focused = useRef(false);
+
+    // A name changed elsewhere (another tab) shows here, unless this field is being typed in.
+    useEffect(() => {
+        if (!focused.current) {
+            setDraft(name);
+        }
+    }, [name]);
+
+    const save = async () => {
+        const next = draft.replace(/\s+/g, " ").trim();
+
+        if (next === name || saving) {
+            setDraft(name);
+
+            return;
+        }
+
+        if (next === "") {
+            notify("error", "A name can't be empty.");
+            setDraft(name);
+
+            return;
+        }
+
+        setSaving(true);
+        const answer = await attempt(() => api("me", { name: next }, { method: "PATCH" }));
+
+        setSaving(false);
+
+        if (answer?.user) {
+            store.set({ me: { ...store.state.me, name: answer.user.name } });
+            setDraft(answer.user.name);
+        } else {
+            setDraft(name);
+        }
+    };
+
+    return html`<input
+        class="settings-name-input"
+        type="text"
+        aria-label="Name"
+        autocomplete="name"
+        spellcheck="false"
+        maxlength=${MAX_NAME}
+        value=${draft}
+        disabled=${saving}
+        onFocus=${() => {
+            focused.current = true;
+        }}
+        onInput=${(event) => setDraft(event.currentTarget.value)}
+        onKeyDown=${(event) => {
+            // Enter and Escape that choose or end an input method's text (Chinese, Japanese, …) are its own.
+            if (event.isComposing || event.keyCode === 229) {
+                return;
+            }
+
+            if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+            } else if (event.key === "Escape") {
+                // The sheet stays open: Escape only takes back what was typed.
+                const field = event.currentTarget;
+
+                event.stopPropagation();
+                setDraft(name);
+                requestAnimationFrame(() => field.blur());
+            }
+        }}
+        onBlur=${() => {
+            focused.current = false;
+            void save();
+        }}
+    />`;
+}
+
+/** Who this is: their name, which the owner can change, and how the server knows this browser is them. */
+function AccountSection() {
+    const { me, recognizedBy } = store.state;
+    const owner = me?.role === "owner";
+    const name = me?.name ?? "You";
+    const role = { owner: "Owner", guest: "Guest", viewer: "Viewer" }[me?.role] ?? me?.role ?? "";
+    const tailscale = recognizedBy?.by === "tailscale";
+
+    return html`<div class="settings-profile">
+            <span class="settings-avatar" aria-hidden="true">${name.trim().charAt(0).toUpperCase()}</span>
+            <div class="settings-profile-text">
+                <span class="settings-profile-name">${name}</span>
+                <span class="settings-profile-role">
+                    ${owner ? "Owner of this server" : role}
+                </span>
+            </div>
+        </div>
+        <div class="settings-rows">
+            ${
+                owner
+                    ? html`<${SettingsRow}
+                          title="Name"
+                          detail="How the app shows you, and what Pi calls you."
+                      >
+                          <${NameField} name=${me?.name ?? ""} />
+                      <//>`
+                    : html`<${SettingsRow} title="Name" detail="The owner named you when they invited you.">
+                          <span class="settings-row-value">${name}</span>
+                      <//>`
+            }
+            ${
+                tailscale
+                    ? html`<${SettingsRow}
+                          title="Recognized by Tailscale"
+                          detail=${`Your devices signed in to Tailscale as ${recognizedBy.login} open the app as you, with no sign-in.`}
+                      />`
+                    : html`<${SettingsRow}
+                          title="Recognized by a sign-in key"
+                          detail="This browser keeps a key that says it's you. Signing out removes it."
+                      />`
+            }
+        </div>
+        <div class="settings-label">Devices</div>
+        <div class="settings-rows">
+            <${SettingsRow}
+                title="Sign in another device"
+                detail=${
+                    tailscale
+                        ? "For a device that isn't signed in to Tailscale as you: a one-time link and code, as a QR code too."
+                        : "A one-time link and code, as a QR code too, that signs another device in as you."
+                }
+            >
+                <${RowButton} label="Show code" onClick=${() => openSheet({ type: "device" })} />
+            <//>
+            ${
+                !tailscale &&
+                html`<${SettingsRow}
+                    title="Sign out"
+                    detail="Sign this browser out. What it kept of your sessions goes too."
+                >
+                    <${RowButton} label="Sign out" kind="danger" onClick=${signOut} />
+                <//>`
+            }
+        </div>`;
 }
 
 function ModelsSection() {
@@ -194,7 +325,8 @@ function sections() {
             id: "account",
             label: "Account",
             icon: "user",
-            keywords: "name sign out sign in another device phone qr code invite",
+            keywords:
+                "name profile identity tailscale owner sign out sign in another device phone qr code invite",
             body: () => html`<${AccountSection} />`,
         },
         {
