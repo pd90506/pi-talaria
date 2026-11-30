@@ -60,6 +60,7 @@ const POCKET_MEMBERS: Record<keyof Pocket, true> = {
     me: true,
     conversationId: true,
     openConversation: true,
+    openArtifact: true,
     archiveConversation: true,
     api: true,
     on: true,

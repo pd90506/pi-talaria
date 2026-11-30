@@ -247,6 +247,8 @@ export type ArtifactOverviewEntry = {
     current: number;
     /** How many versions there are. */
     versions: number;
+    /** Their numbers, oldest first: a viewer opened over another page picks among them. */
+    versionList: number[];
     size: number;
     updatedAt: number;
 };
@@ -3252,6 +3254,7 @@ export class PocketApp {
                         ...(item.group === undefined ? {} : { group: item.group }),
                         current: current.version,
                         versions: item.versions.length,
+                        versionList: item.versions.map((each) => each.version),
                         size: current.size,
                         updatedAt: current.createdAt,
                     });

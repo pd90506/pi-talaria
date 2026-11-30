@@ -1549,11 +1549,7 @@ export default function setup(pocket) {
                             type="button"
                             class="talaria-artifact"
                             title=${`${entry.title} · v${entry.current}`}
-                            onClick=${() =>
-                                pocket.openConversation(entry.session, {
-                                    artifact: entry.id,
-                                    version: entry.current,
-                                })}
+                            onClick=${() => pocket.openArtifact(entry)}
                         >
                             <span class="talaria-artifact-preview" aria-hidden="true">
                                 <iframe

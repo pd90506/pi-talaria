@@ -1,7 +1,7 @@
 // Every artifact in every session, one row each, with the number of its current (latest) version.
 import { folderColor } from "../colors.js";
 import { useEffect, useState } from "preact/hooks";
-import { api, closeSheet, navigate, notify, store } from "../store.js";
+import { api, closeSheet, notify, openArtifactOver, store } from "../store.js";
 import { formatBytes, html, Icon, Loader, Sheet, timeAgo } from "../ui.js";
 
 /** The entries (newest first) in groups by session, in the order the sessions first appear. */
@@ -58,7 +58,7 @@ function Group({ group, open }) {
     </div>`;
 }
 
-/** All artifacts, across sessions: a tap opens the current version in its session. */
+/** All artifacts, across sessions: a tap opens the current version over this list, without going to its session. */
 export function AllArtifactsSheet() {
     const [entries, setEntries] = useState(null);
     const [failed, setFailed] = useState(null);
@@ -81,12 +81,8 @@ export function AllArtifactsSheet() {
         };
     }, []);
 
-    const open = (entry) => {
-        closeSheet();
-        navigate(entry.session, {
-            sheet: { type: "viewer", id: entry.id, version: entry.current },
-        });
-    };
+    // Over this list, not in its session: back shows the list again, and closing shows the page it was opened on.
+    const open = (entry) => openArtifactOver(entry);
 
     return html`<${Sheet} title="All artifacts" onClose=${closeSheet} wide=${true}>
         ${entries === null && failed === null && html`<${Loader} label="Looking" />`}
