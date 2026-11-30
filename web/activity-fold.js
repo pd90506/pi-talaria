@@ -26,3 +26,15 @@ export function activityOpen({ chosen, lone, live, newest, reading, fold }) {
 
     return fold === true ? false : live === true || newest === true;
 }
+
+/** How many of a peeking group's newest steps show: the rest scroll out of sight above them. */
+export const PEEK_STEPS = 3;
+
+/**
+ * Whether an open group peeks: shows only its newest few steps, following the newest, until someone opens it whole.
+ * A group that opened by itself (live, or in the newest turn) peeks; one opened by a click or a jump shows whole, in a
+ * box of its own that scrolls past a height. A thought alone in its group shows its words as before.
+ */
+export function activityPeek({ open, chosen, lone }) {
+    return open === true && chosen === undefined && !lone;
+}

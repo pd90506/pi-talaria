@@ -414,3 +414,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Extension, C6 (the panels and route use `pocket` and `web`); the `"only"` tab answer is Core, C7, in its own commit. No stored data changes.
 - **Sync:** `web/app.js` layout (`owned`), `extPanelShown`, `topbarItems`.
 - **Upstream:** maybe for `tab()` answering `"only"` (general; no fork names).
+
+### Tool-step groups peek at their newest three steps (this PR)
+
+- **What:** a group of steps that opens by itself (live, or in the newest turn) shows only its newest three steps in a box that keeps to the newest, the older ones fading out above (`TimelineWindow` in `web/transcript.js`, `activityPeek` and `PEEK_STEPS` in `web/activity-fold.js`). A tap on its line shows it whole, in a box capped at `min(420px, 55vh)` that scrolls and keeps to the newest while the reader is at its foot; another tap folds it. A group opened by a tap or a jump shows whole.
+- **Why:** long runs of commands filled the conversation (2026-11-30); the person asked for groups half folded by default, at most three steps, following the newest, openable, with a height cap when open.
+- **Files:** `web/activity-fold.js`, `web/transcript.js`, `web/style.css`, `docs/features.md`, tests `activity-fold.test.ts`, `activity-peek-ui.test.ts`.
+- **Kind:** Core, C10 (activity groups are the transcript's own drawing, which a module could change only by patching core). No data change.
+- **Sync:** `ActivityGroup` in `web/transcript.js`.
+- **Upstream:** maybe (no fork names).

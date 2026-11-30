@@ -2,7 +2,7 @@
 // into one line that opens into a timeline), then Pi's reply, any approval, and the live line while Pi works.
 import { Component } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { activityOpen } from "./activity-fold.js";
+import { activityOpen, activityPeek, PEEK_STEPS } from "./activity-fold.js";
 import {
     noteRevealed,
     onPresentationMode,
@@ -1683,6 +1683,8 @@ function ActivityGroup({
         // Appearance's Keep activity folded.
         fold: prefs().foldActivity === true,
     });
+    // Opened by itself, it shows only its newest steps, following them; a click shows it whole (`TimelineWindow`).
+    const peek = activityPeek({ open, chosen: openedGroups.get(id), lone });
     // Calls that failed, said on the line too: folded, "edited 1" alone would read as done. A call someone denied did
     // not fail, nor a script stopped by a denial: its line says who denied it.
     const failed = all.filter((step) => {
@@ -1761,8 +1763,9 @@ function ActivityGroup({
             data-part="activity-head"
             aria-expanded=${open}
             onClick=${() => {
+                // Peeking, a click shows it whole; whole, it folds; folded, it opens whole.
                 unrolled.current = open ? -Infinity : performance.now();
-                keep(openedGroups, id, !open);
+                keep(openedGroups, id, peek ? true : !open);
                 redraw((n) => n + 1);
             }}
         >
@@ -1781,8 +1784,8 @@ function ActivityGroup({
         ${
             open &&
             !lone &&
-            html`<div
-                class=${`timeline ${unrolling(unrolled)}`}
+            html`<${TimelineWindow} peek=${peek} live=${live}><div
+                class=${`timeline ${peek ? "" : unrolling(unrolled)}`}
                 data-part="timeline"
             >
                 ${
@@ -1856,8 +1859,92 @@ function ActivityGroup({
                         />
                     <//>`;
                 })}
-            </div>`
+            </div><//>`
         }
+    </div>`;
+}
+
+/**
+ * The box a group's timeline shows in. Peeking, it is as tall as the newest `PEEK_STEPS` steps and keeps to the newest,
+ * the older ones fading out above. Whole, it grows to a height (style.css) and then scrolls, keeping to the newest
+ * while someone is at its foot. Steps that grow (a thought being written, a result opened) are measured again.
+ */
+function TimelineWindow({ peek, live, children }) {
+    const box = useRef(null);
+    // Whether the box was scrolled to its foot when its timeline last changed: then it stays there.
+    const atFoot = useRef(live || peek);
+    const state = useRef({ peek });
+    const refit = useRef(null);
+
+    state.current = { peek };
+
+    useLayoutEffect(() => {
+        const element = box.current;
+        const timeline = element?.firstElementChild;
+
+        if (!element || !timeline) {
+            return;
+        }
+
+        const fit = () => {
+            const { peek } = state.current;
+
+            if (peek) {
+                const steps = timeline.querySelectorAll(":scope > .step");
+                const cut = steps.length > PEEK_STEPS;
+                // From the top of the newest steps to the timeline's foot (its padding with it).
+                const tall = cut
+                    ? timeline.offsetHeight - steps[steps.length - PEEK_STEPS].offsetTop + 2
+                    : 0;
+
+                element.style.height = cut ? `${tall}px` : "";
+                element.classList.toggle("cut", cut);
+            } else {
+                element.style.height = "";
+                element.classList.remove("cut");
+            }
+
+            if (peek || atFoot.current) {
+                element.scrollTop = element.scrollHeight;
+            }
+        };
+
+        refit.current = fit;
+        fit();
+
+        const observer = new ResizeObserver(fit);
+
+        observer.observe(timeline);
+
+        const scrolled = () => {
+            atFoot.current = element.scrollHeight - element.scrollTop - element.clientHeight < 8;
+        };
+
+        element.addEventListener("scroll", scrolled, { passive: true });
+
+        return () => {
+            refit.current = null;
+            observer.disconnect();
+            element.removeEventListener("scroll", scrolled);
+        };
+    }, []);
+
+    // Peeking or whole, measured again as it changes; opened whole from peeking, it stays at the newest.
+    useLayoutEffect(() => {
+        if (peek) {
+            atFoot.current = true;
+        }
+
+        refit.current?.();
+    });
+
+    return html`<div
+        ref=${box}
+        class=${`timeline-window ${peek ? "peek" : ""}`}
+        data-part="timeline-window"
+        data-state=${peek ? "peek" : "whole"}
+    >
+        ${children}
     </div>`;
 }
 

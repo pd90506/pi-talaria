@@ -2799,6 +2799,31 @@ kbd {
     padding: calc(6px * var(--space-y)) 0;
 }
 
+/* The box a group's timeline shows in (`TimelineWindow`, transcript.js). Opened whole, it grows to this height and then
+ * scrolls; peeking, it is as tall as the newest steps (set inline), the older ones fading out above them. */
+.timeline-window {
+    max-height: min(420px, 55vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.timeline-window.peek {
+    overflow: hidden;
+    scroll-behavior: smooth;
+}
+
+.timeline-window.peek.cut {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px);
+    mask-image: linear-gradient(to bottom, transparent, #000 28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .timeline-window.peek {
+        scroll-behavior: auto;
+    }
+}
+
 /* A group that is one thought alone: its words, under the line that names it. */
 .activity-thought {
     padding: calc(10px * var(--space-y)) calc(12px * var(--space-x)) calc(12px * var(--space-y));
