@@ -1566,6 +1566,73 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             return { ok: true };
         });
 
+        // The Artifacts tab: what the project made, its coordinator's, its threads', and their helpers', resolved ones too.
+        // Artifacts are stored with the session that made them (`pocket.artifacts`), not as files in a folder.
+        web.route("GET", "projects/:id/artifacts", async (request) => {
+            const { record } = await projectOfRoute(request, false);
+            const sessions = typeof request.sessions === "function" ? request.sessions() : [];
+            const family = new Map<number, { title: string; role: "coordinator" | "thread" }>();
+            const coordinator = sessions.find((each) => each.id === record.coordinator);
+
+            if (coordinator !== undefined) {
+                family.set(coordinator.id, { title: coordinator.title, role: "coordinator" });
+            }
+
+            // Threads, then their helpers: each session started by one already in the family.
+            for (let grew = true; grew;) {
+                grew = false;
+
+                for (const each of sessions) {
+                    if (
+                        each.linkedFrom !== undefined &&
+                        family.has(each.linkedFrom) &&
+                        !family.has(each.id)
+                    ) {
+                        family.set(each.id, { title: each.title, role: "thread" });
+                        grew = true;
+                    }
+                }
+            }
+
+            const lists = await Promise.all(
+                [...family].map(async ([id, session]) => {
+                    try {
+                        const doc = await request.snapshot(
+                            ArtifactsDoc,
+                            id as unknown as ConversationId,
+                            request.context,
+                        );
+
+                        return Object.entries(doc?.items ?? {}).flatMap(([artifact, item]) => {
+                            const current = item.versions.at(-1);
+
+                            return current === undefined
+                                ? []
+                                : [
+                                      {
+                                          session: id,
+                                          sessionTitle: session.title,
+                                          role: session.role,
+                                          id: artifact,
+                                          title: item.title,
+                                          type: item.type,
+                                          ...(item.kind === undefined ? {} : { kind: item.kind }),
+                                          current: current.version,
+                                          versions: item.versions.length,
+                                          updatedAt: current.createdAt,
+                                      },
+                                  ];
+                        });
+                    } catch {
+                        // One session's broken artifacts must not hide the others'.
+                        return [];
+                    }
+                }),
+            );
+
+            return { artifacts: lists.flat().sort((a, b) => b.updatedAt - a.updatedAt) };
+        });
+
         // Memory → Project instructions: the project's AGENTS.md, which its coordinator and every thread read.
         web.route("GET", "projects/:id/instructions", async (request) => {
             const { found } = await projectOfRoute(request, false);

@@ -405,3 +405,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Extension, C6 (the settings, routes, prompt lines, and tool action use `host`, `web`, and `pocket`); `host.holdWork` is Core, C7, in its own commit. No stored data changes shape: the new keys are optional, and an older release ignores them.
 - **Sync:** `spend.ts` (`check`, `heldBack`), `app.ts` (`#limitsChanged`).
 - **Upstream:** maybe for `host.holdWork` (general; no fork names).
+
+### A project's own side panel; Design on a session's top bar (this PR)
+
+- **What:** beside a project's coordinator the side dock is the project's alone, as in Claude Projects: **Threads**, **Context** (what it works on, instructions, folders, memory), and **Artifacts** (every artifact of the coordinator, its threads, and their helpers, resolved ones too, as cards with a preview; route `GET projects/:id/artifacts`), and no Files, Changes, Browser, or Design. A thread in full view is a plain session: a session's dock, no project tabs. Design's button moved from the sidebar to the top bar of the session it works on (never a coordinator's). The Threads panel's memory button moved into Context. Core: `PanelSpec.tab()` may answer `"only"` (the dock is that module's alone; `dockOwner()` in `web/extension-ui.js`), and a panel whose `tab` answers false does not show.
+- **Why:** the user found Threads beside a thread in full view, and a Design panel bound to no visible session, confusing (2026-11-30); they asked where a project's artifacts are (in each session's `pocket.artifacts` doc, not files).
+- **Files:** `web/extension-ui.js`, `web/side-dock.js`, `web/app.js`, `types/pocket.d.ts` (core commit); `src/server/extensions/talaria-projects.ts`, `talaria-projects/index.js`, `talaria-projects/style.css`, `design/index.js`, `docs/features.md`, `docs/map.md`, `docs/extensions/reference/pocket.md`, tests `talaria-projects-ui.test.ts`, `design-ui.test.ts`.
+- **Kind:** Extension, C6 (the panels and route use `pocket` and `web`); the `"only"` tab answer is Core, C7, in its own commit. No stored data changes.
+- **Sync:** `web/app.js` layout (`owned`), `extPanelShown`, `topbarItems`.
+- **Upstream:** maybe for `tab()` answering `"only"` (general; no fork names).

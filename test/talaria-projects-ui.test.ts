@@ -21,6 +21,7 @@ import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
+import { ArtifactBodyDoc, ArtifactsDoc } from "../src/server/docs.ts";
 import { ThreadReports } from "../src/server/extensions/talaria-projects.ts";
 import { createHandler } from "../src/server/http.ts";
 
@@ -460,9 +461,9 @@ test(
             assert.equal(listed[0]!.line, "Look over the notes.");
             assert.notEqual(listed[1]!.line, "", "the idle thread's newest words");
             assert.match(listed[0]!.when, /^(now|\d+m)$/);
-            // The project's summary is not in the panel; its memory is a button at the top, not a row.
+            // The project's summary is not in the panel; its memory is in the Context tab, not here.
             assert.equal(await has(".talaria-panel-summary, .ext-panel .talaria-toggle"), false);
-            assert.equal(await has('.talaria-panel-head [aria-label="Project memory"]'), true);
+            assert.equal(await has('.talaria-panel-head [aria-label="Project memory"]'), false);
             assert.equal(
                 await inPage<boolean>(
                     `return JSON.stringify(document.querySelector(".ext-panel").scrollWidth <= document.querySelector(".ext-panel").clientWidth)`,
@@ -511,9 +512,20 @@ test(
             );
             await until(async () => (await rows()).length === 2, "the Idle group open again");
 
-            // The memory button opens the project's memory in a sheet.
+            // The Context tab's memory opens the project's memory in a sheet.
             await inPage(
-                `document.querySelector('.talaria-panel-head [aria-label="Project memory"]').click(); return "null"`,
+                `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
+            );
+            await until(() => has(".talaria-context"), "the Context tab");
+            await until(
+                async () =>
+                    await inPage<boolean>(
+                        `return JSON.stringify([...document.querySelectorAll(".talaria-context-head h3")].map((each) => each.textContent).join() === "Instructions,Folders,Memory")`,
+                    ),
+                "the Context tab's sections",
+            );
+            await inPage(
+                `[...document.querySelectorAll(".talaria-context-section")].find((each) => each.textContent.startsWith("Memory")).querySelector(".talaria-context-edit").click(); return "null"`,
             );
             await until(
                 async () =>
@@ -552,19 +564,19 @@ test(
 
         try {
             await page.navigate(`${base}/s/${coordinator.id}`);
-            // The coordinator opens with its threads beside it: the dock's first tab, then Files and Changes.
+            // The coordinator opens with its threads beside it. The dock is the project's: Threads, Context, and
+            // Artifacts, with no Files, Changes, or Browser; and the coordinator has no Design button.
             await until(
                 () => has('.dock-head [data-tab="ext:talaria-projects:project"].on'),
                 "the Threads tab",
             );
             assert.deepEqual(
-                (
-                    await inPage<string[]>(
-                        `return JSON.stringify([...document.querySelectorAll(".dock-tabs [role=tab]")].map((each) => each.textContent.trim()))`,
-                    )
-                ).slice(0, 3),
-                ["Threads", "Files", "Changes"],
+                await inPage<string[]>(
+                    `return JSON.stringify([...document.querySelectorAll(".dock-tabs [role=tab]")].map((each) => each.textContent.trim()))`,
+                ),
+                ["Threads", "Context", "Artifacts"],
             );
+            assert.equal(await has('.topbar .ext-top-button[data-module="design"]'), false);
             await until(() => has(".ext-panel .talaria-row"), "the threads in the panel");
             await inPage(
                 `[...document.querySelectorAll(".ext-panel .talaria-row")].find((each) => each.textContent.includes("Write the notes")).click(); return "null"`,
@@ -673,6 +685,105 @@ test(
                 "the thread resolved",
             );
             await until(async () => !(await has(".talaria-thread-view")), "back to the list");
+        } finally {
+            await page.setViewport(PHONE);
+        }
+    },
+);
+
+test(
+    "A thread in full view is a session: a session's dock and Design; its artifacts are in its project's Artifacts tab",
+    real,
+    async () => {
+        const coordinator = app
+            .sessions()
+            .filter((each) => each.cwd === join(root, "pip", "projects", "phone-app"))
+            .sort((a, b) => Number(a.id) - Number(b.id))[0]!;
+        const thread = app.sessions().find((each) => each.title === "Count the files")!;
+        const tabs = () =>
+            inPage<string[]>(
+                `return JSON.stringify([...document.querySelectorAll(".dock-tabs [role=tab]")].map((each) => each.textContent.trim()))`,
+            );
+
+        // The thread publishes a page, as a thread's work does.
+        await app.harness.commit(async (tx) => {
+            const doc = await tx.doc(ArtifactsDoc, thread.id as unknown as ConversationId);
+
+            doc.items["notes-page"] = {
+                title: "The notes, as a page",
+                type: "html",
+                versions: [{ version: 1, createdAt: Date.now(), size: 120 } as never],
+            };
+            await tx.doc(ArtifactBodyDoc, thread.id as unknown as ConversationId, "notes-page@1", {
+                content:
+                    "<!doctype html><body style='font:48px sans-serif;margin:40px'><h1>Notes</h1><p>Counted 12 files.</p></body>",
+            });
+        }, context);
+
+        await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
+
+        try {
+            const shoot = async (name: string) => {
+                if (process.env.PI_TALARIA_SHOTS !== undefined) {
+                    await new Promise((resolve) => setTimeout(resolve, 800));
+                    writeFileSync(
+                        join(process.env.PI_TALARIA_SHOTS, `${name}.jpg`),
+                        (await page.screenshot({})).data,
+                        "base64",
+                    );
+                }
+            };
+
+            // In full view, the thread's dock is a session's: no project tabs; and its top bar has Design.
+            await page.navigate(`${base}/s/${thread.id}`);
+            await until(
+                () => has('.topbar .ext-top-button[data-module="design"]'),
+                "Design in the thread's top bar",
+            );
+            await shoot("thread-full-view");
+            await inPage(
+                `document.querySelector(".topbar .top-toggle[aria-label='Side panel']").click(); return "null"`,
+            );
+            await until(async () => (await tabs()).length > 0, "the dock's tabs");
+            assert.deepEqual((await tabs()).slice(0, 2), ["Files", "Changes"]);
+            assert.equal(
+                (await tabs()).some((tab) => ["Threads", "Context", "Artifacts"].includes(tab)),
+                false,
+            );
+
+            await shoot("thread-full-dock");
+
+            // Beside the coordinator, the Context tab, and the Artifacts tab lists the thread's page, under its thread.
+            await page.navigate(`${base}/s/${coordinator.id}`);
+            await until(() => has(".dock-head"), "the coordinator's dock");
+            await inPage(
+                `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
+            );
+            await until(() => has(".talaria-context-section"), "the Context tab");
+            await shoot("context-tab");
+            await page.navigate(`${base}/s/${coordinator.id}`);
+            await until(() => has(".dock-head"), "the coordinator's dock");
+            await inPage(
+                `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-artifacts"); return "null"`,
+            );
+            await until(
+                async () =>
+                    await inPage<boolean>(
+                        `return JSON.stringify([...document.querySelectorAll(".talaria-artifact")].some((each) => each.textContent.includes("The notes, as a page") && each.textContent.includes("Count the files")))`,
+                    ),
+                "the thread's artifact in the Artifacts tab",
+            );
+
+            if (process.env.PI_TALARIA_SHOTS !== undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 800));
+                const shot = await page.screenshot({});
+
+                writeFileSync(
+                    join(process.env.PI_TALARIA_SHOTS, "artifacts-tab.jpg"),
+                    shot.data,
+                    "base64",
+                );
+            }
         } finally {
             await page.setViewport(PHONE);
         }
