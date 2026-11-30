@@ -780,10 +780,11 @@
     padding: 4px;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--hair-2);
+    /* As the app's own menus (`.pop-menu.session-menu` in web/style.css): the panel color and the pop-up shadow. */
     border-radius: var(--r-card);
-    background: var(--raised);
-    box-shadow: 0 12px 32px -12px var(--sh);
+    background: var(--panel);
+    box-shadow: var(--pop);
+    color: var(--text);
 }
 
 .talaria-menu > button {
@@ -791,22 +792,35 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 32px;
-    padding: 0 10px;
-    border-radius: var(--r-control);
+    min-height: 30px;
+    padding: 6px 10px;
+    border-radius: var(--r-row);
+    color: var(--text);
     text-align: left;
-    font-size: 13.5px;
+    font-size: 13px;
 }
 
-.talaria-menu > button:hover {
+.talaria-menu > button:focus-visible {
+    outline: none;
     background: var(--hover);
+}
+
+@media (hover: hover) {
+    .talaria-menu > button:hover {
+        background: var(--hover);
+    }
 }
 
 .talaria-menu-head {
     padding: 8px 10px 4px;
     font-size: 11.5px;
     font-weight: 600;
-    color: var(--muted);
+    color: var(--faint);
+}
+
+.talaria-menu-head:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--hair);
 }
 
 .talaria-menu-note {
