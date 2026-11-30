@@ -13,7 +13,7 @@ import {
 } from "./helpers.ts";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -88,6 +88,18 @@ before(async () => {
     await page.setViewport(PHONE);
     await page.navigate(`${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
 });
+
+/** With PI_TALARIA_SHOTS set, a screenshot of the page there, once what moves has settled. */
+async function shoot(name: string) {
+    if (process.env.PI_TALARIA_SHOTS !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        writeFileSync(
+            join(process.env.PI_TALARIA_SHOTS, `${name}.jpg`),
+            (await page.screenshot({})).data,
+            "base64",
+        );
+    }
+}
 
 after(async () => {
     await browsers?.closeAll({ final: true });
@@ -512,28 +524,112 @@ test(
             );
             await until(async () => (await rows()).length === 2, "the Idle group open again");
 
-            // The Context tab's memory opens the project's memory in a sheet.
-            await inPage(
-                `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
+            // The Context tab lists the project's folders, its own first, each folded until opened; a file opens
+            // in the viewer, as in the Files tab.
+            const projectFolder = join(root, "pip", "projects", "phone-app");
+            const projectJson = join(projectFolder, "project.json");
+            const before = readFileSync(projectJson, "utf8");
+            const extra = mkdtempSync(join(root, "workspace-"));
+
+            writeFileSync(join(extra, "notes.md"), "# Notes\n");
+            writeFileSync(
+                projectJson,
+                JSON.stringify({ ...JSON.parse(before), folders: [extra] }, null, 4),
             );
-            await until(() => has(".talaria-context"), "the Context tab");
-            await until(
-                async () =>
+
+            try {
+                await page.navigate(`${base}/s/${coordinator.id}`);
+                await until(async () => {
+                    if (!(await has(".talaria-context"))) {
+                        await inPage(
+                            `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
+                        );
+                    }
+
+                    return has(".talaria-context .ft-root-row");
+                }, "the Context tab's folders");
+                const roots = () =>
+                    inPage<{ label: string; path: string; open: string }[]>(
+                        `return JSON.stringify([...document.querySelectorAll(".ft-root-row")].map((each) => ({
+                            label: each.querySelector(".ft-name").textContent,
+                            path: each.dataset.path,
+                            open: each.getAttribute("aria-expanded"),
+                        })))`,
+                    );
+
+                await until(async () => (await roots()).length === 2, "both folders");
+                assert.deepEqual(await roots(), [
+                    { label: "Project folder", path: projectFolder, open: "false" },
+                    { label: extra.split("/").pop()!, path: extra, open: "false" },
+                ]);
+                assert.equal(
+                    await has(".talaria-context-section h3"),
+                    false,
+                    "no Instructions or Memory",
+                );
+
+                // Open the workspace folder, then its file.
+                await inPage(`document.querySelectorAll(".ft-root-row")[1].click(); return "null"`);
+                await until(
+                    () => has(`.ft-row.file[data-path="${join(extra, "notes.md")}"]`),
+                    "the folder's file",
+                );
+                await inPage(
+                    `document.querySelector('.ft-row.file[data-path="${join(extra, "notes.md")}"]').click(); return "null"`,
+                );
+                await until(
+                    async () =>
+                        (await inPage<string>(
+                            `return JSON.stringify(document.querySelector(".talaria-context .ft-view-name")?.textContent ?? "")`,
+                        )) === "notes.md",
+                    "the file in the viewer",
+                );
+                await until(
+                    () =>
+                        inPage<boolean>(
+                            `return JSON.stringify(document.querySelector(".talaria-context .ft-view")?.textContent.includes("Notes") === true)`,
+                        ),
+                    "the file's text",
+                );
+                await shoot("context-folders-phone");
+
+                // The project's own folder opens too, and folds again.
+                await inPage(
+                    `document.querySelector(".talaria-context .ft-view-head button").click(); return "null"`,
+                );
+                await inPage(`document.querySelectorAll(".ft-root-row")[0].click(); return "null"`);
+                await until(
+                    () => has(`.ft-row.file[data-path="${projectJson}"]`),
+                    "the project's own files",
+                );
+                assert.equal(
                     await inPage<boolean>(
-                        `return JSON.stringify([...document.querySelectorAll(".talaria-context-head h3")].map((each) => each.textContent).join() === "Instructions,Folders,Memory")`,
+                        `return JSON.stringify(document.querySelector(".ext-panel").scrollWidth <= document.querySelector(".ext-panel").clientWidth)`,
                     ),
-                "the Context tab's sections",
-            );
-            await inPage(
-                `[...document.querySelectorAll(".talaria-context-section")].find((each) => each.textContent.startsWith("Memory")).querySelector(".talaria-context-edit").click(); return "null"`,
-            );
-            await until(
-                async () =>
-                    await inPage<boolean>(
-                        `return JSON.stringify(document.querySelector(".talaria-memory-sheet")?.textContent.includes("No memory files yet.") === true)`,
-                    ),
-                "the project's memory in its sheet",
-            );
+                    true,
+                    "nothing wider than the panel",
+                );
+
+                // On a desktop, beside the coordinator, the folders opened stay open for the tab.
+                await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
+                await page.navigate(`${base}/s/${coordinator.id}`);
+                await until(async () => {
+                    if (!(await has(".talaria-context"))) {
+                        await inPage(
+                            `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
+                        );
+                    }
+
+                    return has(`.ft-row.file[data-path="${join(extra, "notes.md")}"]`);
+                }, "the folders as they were left");
+                assert.deepEqual(
+                    (await roots()).map((each) => each.open),
+                    ["true", "true"],
+                );
+                await shoot("context-folders-desktop");
+            } finally {
+                writeFileSync(projectJson, before);
+            }
         } finally {
             await page.navigate(`${base}/`);
         }
@@ -723,17 +819,6 @@ test(
         await page.setViewport({ width: 1440, height: 900, scale: 1, mobile: false });
 
         try {
-            const shoot = async (name: string) => {
-                if (process.env.PI_TALARIA_SHOTS !== undefined) {
-                    await new Promise((resolve) => setTimeout(resolve, 800));
-                    writeFileSync(
-                        join(process.env.PI_TALARIA_SHOTS, `${name}.jpg`),
-                        (await page.screenshot({})).data,
-                        "base64",
-                    );
-                }
-            };
-
             // In full view, the thread's dock is a session's: no project tabs; and its top bar has Design.
             await page.navigate(`${base}/s/${thread.id}`);
             await until(
@@ -759,7 +844,7 @@ test(
             await inPage(
                 `(await import("/extension-ui.js")).openExtPanel("talaria-projects", "project-context"); return "null"`,
             );
-            await until(() => has(".talaria-context-section"), "the Context tab");
+            await until(() => has(".talaria-context .folder-tree"), "the Context tab");
             await shoot("context-tab");
             await page.navigate(`${base}/s/${coordinator.id}`);
             await until(() => has(".dock-head"), "the coordinator's dock");

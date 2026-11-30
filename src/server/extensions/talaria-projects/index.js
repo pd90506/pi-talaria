@@ -1343,44 +1343,16 @@ export default function setup(pocket) {
         </section>`;
     }
 
+    /** A folder's last name, for its row. */
+    const baseName = (path) => path.replace(/\/+$/, "").split("/").pop() || path;
+
     /**
-     * The Context tab, as Claude Projects' Context: what every session of the project starts from. Its instructions
-     * (the project's AGENTS.md), what it works on, its folders and repository, and its memory.
+     * The Context tab: what the project works on, and its folders: its own first, then each one its threads may work
+     * in, folded until opened, each a tree as the Files tab shows one (folders open, files open in the viewer).
      */
     function ContextPanel() {
         const { data, failed, project } = useCoordinated();
-        const [instructions, setInstructions] = useState(null);
-        const [memory, setMemory] = useState(null);
         const owner = pocket.me()?.role === "owner";
-        const id = project?.id;
-
-        useEffect(() => {
-            if (id === undefined) {
-                return undefined;
-            }
-
-            let live = true;
-
-            const load = () => {
-                pocket.api(`projects/${encodeURIComponent(id)}/instructions`).then(
-                    (found) => live && setInstructions(found.text ?? ""),
-                    () => live && setInstructions(""),
-                );
-                pocket.api(`memory/${encodeURIComponent(id)}`).then(
-                    (found) => live && setMemory(found.files ?? []),
-                    () => live && setMemory([]),
-                );
-            };
-
-            load();
-
-            const off = pocket.on("changed", load);
-
-            return () => {
-                live = false;
-                off?.();
-            };
-        }, [id]);
 
         if (data === null) {
             return waiting(failed);
@@ -1390,8 +1362,6 @@ export default function setup(pocket) {
             return html`<p class="muted">Open a project's coordinator to see its context.</p>`;
         }
 
-        const openMemory = () =>
-            pocket.openSheet("project-memory", { level: project.id, name: project.name });
         const edit =
             owner &&
             html`<button
@@ -1401,10 +1371,11 @@ export default function setup(pocket) {
             >
                 Edit
             </button>`;
-        const folders = [
-            ...(project.repository ? [["Repository", project.repository]] : []),
-            ...(project.folders ?? []).map((folder) => ["Folder", folder]),
-        ];
+        const paths = project.paths ?? [project.folder];
+        const roots = paths.map((path, index) => ({
+            path,
+            label: index === 0 ? "Project folder" : baseName(path),
+        }));
 
         return html`<div class="talaria-panel talaria-context">
             ${
@@ -1413,69 +1384,24 @@ export default function setup(pocket) {
                     <p class="talaria-context-text">${project.goal}</p>
                 <//>`
             }
-            <${ContextSection} title="Instructions" action=${edit}>
-                ${
-                    instructions === null
-                        ? html`<${Loader} label="Reading the instructions" />`
-                        : instructions.trim() === ""
-                          ? html`<p class="muted small">
-                                No instructions yet. Every session of the project reads them.
-                            </p>`
-                          : html`<pre class="talaria-context-instructions">${instructions}</pre>`
-                }
-            <//>
-            <${ContextSection} title="Folders" action=${edit}>
-                ${
-                    folders.length === 0
-                        ? html`<p class="muted small">Threads work in the project's own folder.</p>`
-                        : html`<ul class="talaria-context-list">
-                              ${folders.map(
-                                  ([kind, where]) =>
+            ${
+                typeof pocket.FolderTree === "function"
+                    ? html`<${pocket.FolderTree}
+                          roots=${roots}
+                          storage=${`project:${project.id}`}
+                          action=${edit}
+                      />`
+                    : html`<${ContextSection} title="Folders" action=${edit}>
+                          <ul class="talaria-context-list">
+                              ${paths.map(
+                                  (where) =>
                                       html`<li key=${where}>
-                                          <span class="muted small">${kind}</span>
                                           <span class="mono small">${where}</span>
                                       </li>`,
                               )}
-                          </ul>`
-                }
-            <//>
-            <${ContextSection}
-                title="Memory"
-                action=${html`<button
-                    type="button"
-                    class="link talaria-context-edit"
-                    onClick=${openMemory}
-                >
-                    Open
-                </button>`}
-            >
-                ${
-                    memory === null
-                        ? html`<${Loader} label="Reading the memory" />`
-                        : memory.length === 0
-                          ? html`<p class="muted small">
-                                No memory files yet. The coordinator and threads keep them.
-                            </p>`
-                          : html`<ul class="talaria-context-list">
-                                ${memory.map(
-                                    (each) =>
-                                        html`<li key=${each.name}>
-                                            <button
-                                                type="button"
-                                                class="talaria-context-file"
-                                                onClick=${openMemory}
-                                            >
-                                                <${Icon} path=${MEMORY_PATH} size=${14} />
-                                                <span class="mono small grow">${each.name}</span>
-                                                <span class="muted small"
-                                                    >${shortWhen(each.at)}</span
-                                                >
-                                            </button>
-                                        </li>`,
-                                )}
-                            </ul>`
-                }
-            <//>
+                          </ul>
+                      <//>`
+            }
         </div>`;
     }
 

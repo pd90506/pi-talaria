@@ -226,6 +226,16 @@ Since 0.14.0 · Stable
 
 The app's on and off switch. See [`SwitchProps`](#switchprops).
 
+### `FolderTree`
+
+```ts
+readonly FolderTree: FunctionComponent<FolderTreeProps>;
+```
+
+Since 0.31.0 · Experimental
+
+Folders as the Files tab shows its folder: each a row, folded until opened, then its tree, whose files open as Files opens them (beside the tree where there is room, over it where not). It reads through the session open in the tab, so it lists what that session's owner may read. The Context tab of a project uses it for the project's folders. See [`FolderTreeProps`](#foldertreeprops).
+
 ### `useBack`
 
 ```ts
@@ -1536,6 +1546,20 @@ interface FenceProps {
 Since 0.28.0 · Experimental
 
 The exact props the app passes to a `pocket.fence` component. `source` is the code text, `lang` is the language label from the fence, and `streaming` says whether the Markdown is still streaming.
+
+### `FolderTreeProps`
+
+```ts
+interface FolderTreeProps {
+    roots: { path: string; label: string }[];
+    storage?: string;
+}
+```
+
+Since 0.31.0 · Experimental
+
+- `roots`: the folders, in order: an absolute path and the name its row shows.
+- `storage`: keeps which folders are open apart from other trees', for the tab.
 
 ### `SwitchProps`
 
