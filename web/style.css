@@ -7959,6 +7959,11 @@ div.group-head {
  * The folder picker, laid out as a desktop's file dialog: the path and New folder on top, places beside the folders,
  * and the folder Open takes with Cancel and Open at the bottom. A fixed height: only the places and the folders scroll.
  */
+/* The picker an extension asked for (`pickFolder`): over the sheet it was asked from, a scrim of its own darkening it. */
+.folder-pick-layer > .overlay {
+    z-index: 21;
+}
+
 .sheet.folder-sheet {
     height: min(86dvh, 600px);
 }

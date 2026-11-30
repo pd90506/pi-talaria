@@ -333,10 +333,18 @@ test("the owner makes a project: its folder, project.json, AGENTS.md, and a coor
     assert.ok(session, "the coordinator session");
     assert.equal(session.title, "My App");
 
-    // The same name again gets a folder of its own.
-    const again = await call("owner", "projects", { name: "My App" });
+    // The same name again gets a folder of its own. A goal given is kept; a folder picked twice is listed once.
+    const again = await call("owner", "projects", {
+        name: "My App",
+        goal: "Ship the app",
+        folders: [work, work],
+    });
 
     assert.equal(again.data.id, "my-app-2");
+    assert.deepEqual(
+        JSON.parse(readFileSync(join(pip, "projects", "my-app-2", "project.json"), "utf8")),
+        { name: "My App", folders: [work], goal: "Ship the app" },
+    );
 
     const listed = await call("owner", "projects");
     const projects = listed.data.projects as { id: string; name: string }[];
@@ -348,6 +356,7 @@ test("only the owner makes and lists projects; a bad name or folder makes nothin
     assert.equal((await call("guest", "projects")).status, 404);
     assert.equal((await call("guest", "projects", { name: "Theirs" })).status, 404);
     assert.equal((await call("owner", "projects", { name: "  " })).status, 400);
+    assert.equal((await call("owner", "projects", { name: "Goal", goal: 5 })).status, 400);
 
     const missing = await call("owner", "projects", {
         name: "Elsewhere",

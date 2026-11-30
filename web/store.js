@@ -282,6 +282,8 @@ export const store = {
         connection: "connecting",
         notices: [],
         sheet: null,
+        /** A folder an extension asked for (`pickFolder`), its picker over the sheet: `{ title, start, action, resolve, n }`. */
+        folderPick: null,
         drawer: false,
         auth: null,
         /**

@@ -290,10 +290,60 @@ export default function setup(pocket) {
         }
     });
 
-    /** The form for a new project: a name, and the folders its threads may work in, one a line. */
-    function NewProject({ onMade }) {
+    /** Lucide's folder icon, for the folders a new project's threads work in. */
+    const FOLDER_PATH =
+        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z";
+
+    /**
+     * The folders a project's threads work in, picked with the app's folder picker, never typed: each a row that can go,
+     * and Add folder. `folders`, absolute paths; `onChange` gets the new list.
+     */
+    function FolderList({ folders, onChange, disabled = false }) {
+        const add = async () => {
+            const path = await pocket.pickFolder?.({
+                title: "Add a folder",
+                start: folders.at(-1),
+                action: "Add folder",
+            });
+
+            if (path && !folders.includes(path)) {
+                onChange([...folders, path]);
+            }
+        };
+
+        return html`<div class="talaria-folders">
+            ${folders.map(
+                (each) =>
+                    html`<div class="talaria-folder" key=${each}>
+                        <${Icon} path=${FOLDER_PATH} size=${16} />
+                        <span class="mono grow" title=${each}>${each}</span>
+                        <button
+                            type="button"
+                            class="icon-button"
+                            aria-label=${`Remove ${each}`}
+                            title="Remove"
+                            disabled=${disabled}
+                            onClick=${() => onChange(folders.filter((folder) => folder !== each))}
+                        >
+                            <${Icon} name="close" size=${15} />
+                        </button>
+                    </div>`,
+            )}
+            <button type="button" class="talaria-folder-add" disabled=${disabled} onClick=${add}>
+                <${Icon} name="plus" size=${15} />
+                <span>Add folder</span>
+            </button>
+        </div>`;
+    }
+
+    /**
+     * The form for a new project, as Claude's: its name, its goal (optional), and the folders its threads may work in
+     * (optional), each picked with the folder picker.
+     */
+    function NewProject({ onMade, onCancel }) {
         const [name, setName] = useState("");
-        const [folders, setFolders] = useState("");
+        const [goal, setGoal] = useState("");
+        const [folders, setFolders] = useState([]);
         const [busy, setBusy] = useState(false);
         const [error, setError] = useState(null);
 
@@ -310,20 +360,27 @@ export default function setup(pocket) {
             try {
                 const made = await pocket.api("projects", {
                     name,
-                    folders: folders
-                        .split("\n")
-                        .map((line) => line.trim())
-                        .filter(Boolean),
+                    folders,
+                    ...(goal.trim() === "" ? {} : { goal }),
                 });
 
                 setName("");
-                setFolders("");
+                setGoal("");
+                setFolders([]);
                 onMade(made);
             } catch (failure) {
                 setError(failure.message);
             } finally {
                 setBusy(false);
             }
+        };
+
+        const field = {
+            autocomplete: "off",
+            "data-1p-ignore": true,
+            "data-lpignore": "true",
+            "data-bwignore": true,
+            "data-form-type": "other",
         };
 
         return html`<form
@@ -334,35 +391,48 @@ export default function setup(pocket) {
             data-form-type="other"
             onSubmit=${make}
         >
-            <input
-                value=${name}
-                name="talaria-project"
-                placeholder="Project name"
-                maxlength="80"
-                autocomplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-                data-bwignore
-                data-form-type="other"
-                onInput=${(event) => setName(event.currentTarget.value)}
-            />
-            <textarea
-                rows="2"
-                value=${folders}
-                placeholder="Folders for threads, one a line (optional), e.g. ~/repo/app"
-                autocapitalize="none"
-                autocomplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-                data-bwignore
-                data-form-type="other"
-                spellcheck=${false}
-                onInput=${(event) => setFolders(event.currentTarget.value)}
-            ></textarea>
+            <label class="talaria-field">
+                <span class="talaria-label">Project name</span>
+                <input
+                    ...${field}
+                    value=${name}
+                    name="talaria-project"
+                    placeholder="Name your project"
+                    maxlength="80"
+                    autofocus
+                    onInput=${(event) => setName(event.currentTarget.value)}
+                />
+            </label>
+            <label class="talaria-field">
+                <span class="talaria-label">
+                    Project goal <span class="talaria-optional">(optional)</span>
+                </span>
+                <textarea
+                    ...${field}
+                    rows="3"
+                    value=${goal}
+                    maxlength="8000"
+                    placeholder="What are you trying to achieve?"
+                    onInput=${(event) => setGoal(event.currentTarget.value)}
+                ></textarea>
+            </label>
+            <div class="talaria-field">
+                <span class="talaria-label">
+                    Folders <span class="talaria-optional">(optional)</span>
+                </span>
+                <span class="talaria-hint"
+                    >Folders on this machine that the project's threads may work in.</span
+                >
+                <${FolderList} folders=${folders} onChange=${setFolders} disabled=${busy} />
+            </div>
             ${error && html`<div class="error-box">${error}</div>`}
             <div class="sheet-actions">
+                ${
+                    onCancel &&
+                    html`<button type="button" class="button" onClick=${onCancel}>Cancel</button>`
+                }
                 <button type="submit" class="button primary" disabled=${busy || name.trim() === ""}>
-                    ${busy ? "Making…" : "Make project"}
+                    ${busy ? "Creating…" : "Create project"}
                 </button>
             </div>
         </form>`;
@@ -832,6 +902,7 @@ export default function setup(pocket) {
     /** The New project sheet: the form; a project made opens its coordinator. */
     function NewProjectSheet({ close }) {
         return html`<${NewProject}
+            onCancel=${close}
             onMade=${(made) => {
                 close?.();
                 pocket.closePage?.();

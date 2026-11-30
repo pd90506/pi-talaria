@@ -130,6 +130,7 @@ export const PAGES = {
         "MarkdownProps",
         "SwitchProps",
         "FolderTreeProps",
+        "PickFolderOptions",
     ],
     "command-context.md": ["Command", "CommandContext", "CommandResult"],
     "types.md": ["Module", "ToolOptions", "Person", "Role", "NoticeLevel"],

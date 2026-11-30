@@ -919,7 +919,7 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
 
     function Environment({ project, api }) {
         const [error, setError] = useState(null);
-        const [adding, setAdding] = useState("");
+        const [adding, setAdding] = useState(false);
         const repository = useDraft(project.repository, (value) =>
             api("environment", { repository: value }).then(refresh),
         );
@@ -931,13 +931,22 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                 await refresh();
             }, setError);
 
-        const add = async (event) => {
-            event.preventDefault();
+        // A folder is picked with the app's folder picker, on the machine the app runs on: never typed, so never mistyped.
+        const add = async () => {
+            setAdding(true);
 
-            const path = adding.trim();
+            try {
+                const path = await pocket.pickFolder({
+                    title: "Add a folder",
+                    start: folders.at(-1) ?? "~",
+                    action: "Add folder",
+                });
 
-            if (path !== "" && (await setFolders([...folders, path]))) {
-                setAdding("");
+                if (path && !folders.includes(path)) {
+                    await setFolders([...folders, path]);
+                }
+            } finally {
+                setAdding(false);
             }
         };
 
@@ -997,20 +1006,15 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                             </button>
                         </div>`,
                 )}
-                <form class="talaria-ps-folder talaria-ps-add" onSubmit=${add}>
+                <button
+                    type="button"
+                    class="talaria-ps-folder talaria-ps-add"
+                    disabled=${adding}
+                    onClick=${add}
+                >
                     <${Icon} name="plus" size=${16} />
-                    <input
-                        class="grow mono"
-                        aria-label="Add a folder"
-                        placeholder="Add a folder on this machine: /path or ~/path"
-                        value=${adding}
-                        autocomplete="off"
-                        onInput=${(event) => setAdding(event.currentTarget.value)}
-                    />
-                    <button type="submit" class="button small" disabled=${adding.trim() === ""}>
-                        Add
-                    </button>
-                </form>
+                    <span>Add folder</span>
+                </button>
             </div>
             <div class="settings-rows">
                 <${Row}

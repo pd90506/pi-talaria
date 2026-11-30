@@ -4,6 +4,7 @@
 // It opens in the folder of the session you are in, so New session here is a tap away without walking the tree;
 // favorites, each person's own and on all their devices, sit first among the places; Ctrl/⌘+1…9 starts in one.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useBack } from "../back.js";
 import {
     actions,
     api,
@@ -118,17 +119,32 @@ function LineInput({ value, placeholder, label, onSubmit, onCancel, class: class
     </form>`;
 }
 
-export function CwdSheet({ mode, fromList = false }) {
+/**
+ * The picker. `mode`: "new" starts a session in the folder, "change" moves this one there, and "pick" only hands the
+ * folder to `onPick` (`pickFolder`), with its own `title`, `start` folder, and `action` (the Open button's words).
+ */
+export function CwdSheet({
+    mode,
+    fromList = false,
+    title: pickTitle,
+    start,
+    action,
+    onPick,
+    onCancel,
+}) {
     const { view, server, folderFavorites: favorites } = store.state;
     const changing = mode === "change";
+    const picking = mode === "pick";
+    const close = picking ? onCancel : closeSheet;
     const [alwaysDefault, setAlwaysDefault] = useState(
         () => localStorage.getItem(ALWAYS_DEFAULT_KEY) === "1",
     );
     // Where it opens: default workspace if pinned, else the folder of the session you are in (Issue #96).
-    const initial =
-        !changing && alwaysDefault && server?.defaultCwd
-            ? server.defaultCwd
-            : (view.agent?.cwd ?? server?.defaultCwd ?? "~");
+    const initial = picking
+        ? (start ?? server?.home ?? "~")
+        : !changing && alwaysDefault && server?.defaultCwd
+          ? server.defaultCwd
+          : (view.agent?.cwd ?? server?.defaultCwd ?? "~");
     const [listing, setListing] = useState(null);
     const [failed, setFailed] = useState(null);
     // The folder a click selected (mouse only): Open takes it over the one you are in.
@@ -250,7 +266,9 @@ export function CwdSheet({ mode, fromList = false }) {
         setBusy(true);
 
         try {
-            if (changing) {
+            if (picking) {
+                onPick(path);
+            } else if (changing) {
                 await actions.configure({ cwd: path });
                 closeSheet();
             } else {
@@ -297,7 +315,7 @@ export function CwdSheet({ mode, fromList = false }) {
     // Ctrl/⌘+1…9 starts a session in a favorite, while this is the New session picker on top. Caught before the
     // app's own keys; Alt+1…9 (sessions) has Alt, so it never gets here.
     useEffect(() => {
-        if (changing) {
+        if (changing || picking) {
             return;
         }
 
@@ -429,7 +447,7 @@ export function CwdSheet({ mode, fromList = false }) {
                       path: server.defaultCwd,
                       name: "Default workspace",
                       icon: "folder",
-                      pin: !changing,
+                      pin: !changing && !picking,
                   },
               ]
             : []),
@@ -464,8 +482,14 @@ export function CwdSheet({ mode, fromList = false }) {
     </button>`;
 
     return html`<${Sheet}
-        title=${changing ? "Move this session: pick a folder" : "New session: pick a folder"}
-        onClose=${closeSheet}
+        title=${
+            picking
+                ? (pickTitle ?? "Pick a folder")
+                : changing
+                  ? "Move this session: pick a folder"
+                  : "New session: pick a folder"
+        }
+        onClose=${close}
         wide=${true}
         className="folder-sheet"
     >
@@ -588,7 +612,7 @@ export function CwdSheet({ mode, fromList = false }) {
                         path,
                         favoriteLabels[index],
                         "star",
-                        !changing && !touch && index < 9
+                        !changing && !picking && !touch && index < 9
                             ? `${APPLE ? "⌘" : "Ctrl+"}${index + 1}`
                             : null,
                     ),
@@ -673,6 +697,7 @@ export function CwdSheet({ mode, fromList = false }) {
             <div class="fp-options">
                 ${
                     !changing &&
+                    !picking &&
                     html`<label
                         class="check"
                         title="The session gets a branch of its own, apart from this folder"
@@ -690,7 +715,7 @@ export function CwdSheet({ mode, fromList = false }) {
                 </label>
             </div>
             <div class="fp-buttons">
-                <button type="button" class="button" onClick=${closeSheet}>Cancel</button>
+                <button type="button" class="button" onClick=${close}>Cancel</button>
                 <button
                     type="button"
                     class="button primary"
@@ -698,9 +723,89 @@ export function CwdSheet({ mode, fromList = false }) {
                     disabled=${target === null || busy || here}
                     onClick=${() => use()}
                 >
-                    ${here ? "Already here" : changing ? "Move here" : "Open"}
+                    ${
+                        here
+                            ? "Already here"
+                            : picking
+                              ? (action ?? "Choose")
+                              : changing
+                                ? "Move here"
+                                : "Open"
+                    }
                 </button>
             </div>
         </div>
     <//>`;
+}
+
+// ─── Picking a folder for something else ─────────────────────────────────────────────
+
+/**
+ * Ask for a folder on the machine the app runs on, over whatever shows (a sheet, say): the picker above it, its Open
+ * button `action`. Resolves to the folder's absolute path, or null when the person cancels. One at a time: a second
+ * ask cancels the first.
+ */
+export function pickFolder({ title = "Pick a folder", start, action = "Choose" } = {}) {
+    store.state.folderPick?.resolve(null);
+
+    return new Promise((resolve) => {
+        const pick = { title, start, action, n: (store.state.folderPick?.n ?? 0) + 1 };
+
+        pick.resolve = (path) => {
+            if (store.state.folderPick === pick) {
+                store.set({ folderPick: null });
+            }
+
+            resolve(path);
+        };
+
+        store.set({ folderPick: pick });
+    });
+}
+
+/** The picker `pickFolder` asked for, over the sheet under it: its Esc and back close it alone. */
+export function FolderPickLayer() {
+    const pick = store.state.folderPick;
+
+    return pick ? html`<${PickLayer} key=${pick.n} pick=${pick} />` : null;
+}
+
+function PickLayer({ pick }) {
+    const cancel = () => pick.resolve(null);
+
+    useBack(true, cancel);
+
+    // Esc closes this picker, not the sheet under it, whose Esc listens on the window too. A path being typed keeps
+    // its own Esc (it lets go of the line).
+    useEffect(() => {
+        const onKey = (event) => {
+            if (
+                event.key !== "Escape" ||
+                event.isComposing ||
+                event.keyCode === 229 ||
+                event.target?.closest?.(".fp-line")
+            ) {
+                return;
+            }
+
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            cancel();
+        };
+
+        addEventListener("keydown", onKey, true);
+
+        return () => removeEventListener("keydown", onKey, true);
+    }, [pick]);
+
+    return html`<div class="folder-pick-layer">
+        <${CwdSheet}
+            mode="pick"
+            title=${pick.title}
+            start=${pick.start}
+            action=${pick.action}
+            onPick=${(path) => pick.resolve(path)}
+            onCancel=${cancel}
+        />
+    </div>`;
 }

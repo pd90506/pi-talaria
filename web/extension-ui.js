@@ -38,6 +38,7 @@ import {
 } from "./store.js";
 import { askPipFrom, openPip } from "./pip.js";
 import { FolderTree } from "./files-panel.js";
+import { pickFolder } from "./sheets/folder.js";
 import { DockHead, isDockTab } from "./side-dock.js";
 import { fromExtensions, SLOTS, slotsChanged } from "./slots.js";
 import { setCallCard, setCallSession, setCallSummary } from "./turns.js";
@@ -1039,6 +1040,16 @@ function pocketFor(record) {
          * opening as Files opens them. Reads through the session open in the tab, as the Files tab does.
          */
         FolderTree,
+        /**
+         * Ask the person for a folder on the machine the app runs on, with the app's folder picker over what shows:
+         * `{ title, start, action }` (its heading, the folder it opens in, its button's words). Resolves to the folder's
+         * absolute path, or null when they cancel.
+         */
+        pickFolder: (options) => {
+            tick(record);
+
+            return pickFolder(options);
+        },
         /** A step back for what the module shows over its own view: back (a swipe, the back button) calls `close`. */
         useBack,
         /** Who uses this tab. */

@@ -249,7 +249,87 @@
 .talaria-new {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 18px;
+}
+
+/* A field as Claude's New project has them: its label above it. */
+.talaria-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.talaria-label {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.talaria-optional,
+.talaria-hint {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.talaria-hint {
+    font-size: 12.5px;
+    margin-top: -2px;
+}
+
+.talaria-new textarea {
+    resize: vertical;
+}
+
+/* The folders a new project's threads work in: picked ones as rows, then Add folder. */
+.talaria-folders {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--hair);
+    border-radius: 10px;
+    padding: 2px 6px 2px 12px;
+}
+
+.talaria-folder {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--hair);
+}
+
+.talaria-folder .mono {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-folder-add,
+.talaria-ps-add {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.talaria-folder-add:hover:not(:disabled),
+.talaria-ps-add:hover:not(:disabled) {
+    color: var(--text);
+}
+
+.talaria-folder-add:disabled,
+.talaria-ps-add:disabled {
+    cursor: default;
+    opacity: 0.6;
 }
 
 .talaria-new h3 {
@@ -1537,11 +1617,6 @@
 .talaria-ps-add {
     border-top: 1px solid var(--hair);
     margin-top: 4px;
-    padding-top: 4px;
-}
-
-.talaria-ps-add input {
-    min-width: 0;
 }
 
 .talaria-ps-badge {
