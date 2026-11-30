@@ -801,10 +801,11 @@ function check(kind, spec) {
         throw new Error(`${name} ${spec.id}: tone is "warn", "error", or "muted"`);
     }
 
-    // A page can keep Esc and sideways swipes for itself; a sheet and a panel can be wide, and a panel can keep out of
+    // A page can keep Esc and sideways swipes for itself, and draw its own title (`header: false`); a sheet and a panel can be wide, and a panel can keep out of
     // the top bar (`topbar: false`).
     const flags =
-        { page: ["escape", "swipe"], sheet: ["wide"], panel: ["wide", "topbar"] }[kind] ?? [];
+        { page: ["escape", "swipe", "header"], sheet: ["wide"], panel: ["wide", "topbar"] }[kind] ??
+        [];
 
     for (const field of flags) {
         if (spec[field] !== undefined && typeof spec[field] !== "boolean") {
@@ -3146,7 +3147,7 @@ function Body({ record, spec, title, props, close }) {
     <//>`;
 }
 
-/** An extension's page in the conversation's place: its title, a close button, and what it draws. */
+/** An extension's page in the conversation's place: its title and a close button (unless `header: false`), and what it draws. */
 export function ExtensionPage() {
     const target = store.state.page;
     const record = modules.get(target?.module);
@@ -3193,8 +3194,12 @@ export function ExtensionPage() {
         aria-label=${title}
         data-module=${target?.module}
         data-no-swipe=${spec?.swipe === false ? "" : undefined}
+        data-headless=${spec?.header === false ? "" : undefined}
     >
-        <header class="board-head">
+${
+    spec?.header === false
+        ? null
+        : html`        <header class="board-head">
             <div class="board-title">
                 <h2>${title}</h2>
                 ${
@@ -3211,7 +3216,8 @@ export function ExtensionPage() {
             >
                 <${Icon} name="close" />
             </button>
-        </header>
+        </header>`
+}
         <div class="ext-page-body">
             <${Body} record=${record} spec=${spec} title=${title} props=${{}} close=${close} />
         </div>

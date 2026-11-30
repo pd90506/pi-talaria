@@ -1,19 +1,240 @@
-/* Projects' page: the list of projects, and the form for a new one. */
+/*
+ * Projects' page, as Claude's: a big serif-sized title with search, sort, and New project on its right; then Pinned and
+ * Other projects, two cards a row (one on a phone). The page draws its own head (`header: false`).
+ */
 .talaria-projects {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    max-width: 640px;
+    gap: 28px;
+    max-width: 1100px;
     margin: 0 auto;
-    padding: 16px;
+    padding: 56px 32px 32px;
 }
 
-.talaria-projects .list-item .grow {
+.talaria-phead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+}
+
+.talaria-phead h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 30px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--text);
+}
+
+.talaria-pback {
+    display: none;
+}
+
+.talaria-pactions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.talaria-psearch {
+    width: 220px;
+    min-width: 0;
+}
+
+.talaria-pnew {
+    margin-left: 6px;
+    white-space: nowrap;
+}
+
+.talaria-pmenu-host {
+    position: relative;
+}
+
+.talaria-pmenu {
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 180px;
+    max-width: none;
+}
+
+.talaria-psection {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    gap: 12px;
+}
+
+.talaria-psection h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.talaria-pgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.talaria-pcard {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 76px;
+    padding: 14px 48px 14px 18px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--card);
+    text-align: left;
+    color: var(--text);
+    transition: background var(--t-fade, 120ms);
+}
+
+@media (hover: hover) {
+    .talaria-pcard:not(:disabled):hover {
+        background: var(--card-2);
+    }
+}
+
+.talaria-pcard:disabled {
+    opacity: 0.6;
+}
+
+.talaria-picon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    --hue: var(--o-green);
+    color: var(--hue);
+    background: color-mix(in srgb, var(--hue) 15%, transparent);
+}
+
+.talaria-picon[data-hue="1"] {
+    --hue: var(--o-orange);
+}
+
+.talaria-picon[data-hue="2"] {
+    --hue: var(--o-blue);
+}
+
+.talaria-picon[data-hue="3"] {
+    --hue: var(--o-magenta);
+}
+
+.talaria-picon[data-hue="4"] {
+    --hue: var(--o-cyan);
+}
+
+.talaria-picon[data-hue="5"] {
+    --hue: var(--o-red);
+}
+
+.talaria-picon-emoji {
+    font-size: 19px;
+    line-height: 1;
+}
+
+.talaria-ptext {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
     min-width: 0;
+}
+
+.talaria-ptext .talaria-name {
+    font-weight: 500;
+    font-size: 15px;
+}
+
+.talaria-pwhen {
+    font-size: 13.5px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-pmore {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    opacity: 0;
+}
+
+.talaria-pcard-host:hover .talaria-pmore,
+.talaria-pmore:focus-visible,
+.talaria-pmore.on {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .talaria-pmore {
+        opacity: 1;
+    }
+}
+
+.talaria-pcard-host .talaria-pmenu {
+    top: calc(50% + 18px);
+    right: 10px;
+}
+
+.talaria-pempty {
+    padding: 48px 0;
+    text-align: center;
+}
+
+.talaria-pempty p {
+    margin: 4px 0;
+}
+
+/* Beside a docked panel or on a tablet: tighter. On a phone: one card a row, and a back button before the title. */
+@media (max-width: 959px) {
+    .talaria-projects {
+        padding: 32px 20px 24px;
+    }
+}
+
+@media (max-width: 699px) {
+    .talaria-projects {
+        gap: 20px;
+        padding: 8px 4px 16px;
+    }
+
+    .talaria-pback {
+        display: inline-flex;
+        margin-left: -6px;
+    }
+
+    .talaria-phead {
+        flex-wrap: wrap;
+    }
+
+    .talaria-phead h1 {
+        font-size: 24px;
+    }
+
+    .talaria-pactions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .talaria-psearch {
+        order: 9;
+        width: 100%;
+    }
+
+    .talaria-pgrid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
 }
 
 .talaria-name {
@@ -24,6 +245,7 @@
     max-width: 100%;
 }
 
+/* The New project sheet's form. */
 .talaria-new {
     display: flex;
     flex-direction: column;

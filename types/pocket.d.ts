@@ -2103,6 +2103,12 @@ export interface PageSpec {
      * @since 0.14.0
      */
     swipe?: boolean;
+    /**
+     * With `false`, the app draws no title bar or close button: the page draws its own title. Esc and back still close it.
+     * @since 0.31.0
+     * @experimental
+     */
+    header?: boolean;
 }
 
 /**
