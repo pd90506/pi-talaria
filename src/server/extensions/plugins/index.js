@@ -174,19 +174,60 @@ async function settled(name, present) {
     return null;
 }
 
-/** Send the browser to a server's sign-in; it comes back to this app, where `finishSignIn` ends it. */
-async function signIn(pocket, name) {
-    const started = await app(`x/mcp/servers/${encodeURIComponent(name)}/sign-in`, {
-        origin: location.origin,
-    });
+/** Tabs of this app hear each other's sign-ins on this channel: the tab that started one learns that it ended. */
+const CHANNEL = "pi-talaria-mcp-sign-in";
+
+/**
+ * A new tab for a server's sign-in, opened while the click is still being handled (a tab opened after an await is
+ * blocked as a popup). It has no opener: the server's pages cannot reach this one. Null where the browser refused.
+ */
+function openTab() {
+    const tab = window.open("", "_blank");
+
+    if (tab === null) {
+        return null;
+    }
+
+    try {
+        tab.opener = null;
+        tab.document.title = "Signing in…";
+        tab.document.body.textContent = "Opening the sign-in…";
+    } catch {
+        // Not ours to write: it still goes to the sign-in.
+    }
+
+    return tab;
+}
+
+/**
+ * Open a server's sign-in in a new tab, so the app stays where it was; it comes back to this app in that tab, which
+ * finishes it, tells this tab, and closes. Where no tab could open, this tab goes there instead.
+ */
+async function signIn(pocket, name, tab = openTab()) {
+    let started;
+
+    try {
+        started = await app(`x/mcp/servers/${encodeURIComponent(name)}/sign-in`, {
+            origin: location.origin,
+        });
+    } catch (error) {
+        tab?.close();
+
+        throw error;
+    }
 
     if (started.kind === "authorized") {
+        tab?.close();
         pocket.notify("info", `${name}: the stored sign-in still works.`);
 
         return false;
     }
 
-    location.assign(started.authorizationUrl);
+    if (tab && !tab.closed) {
+        tab.location.href = started.authorizationUrl;
+    } else {
+        location.assign(started.authorizationUrl);
+    }
 
     return true;
 }
@@ -259,12 +300,39 @@ export default function (pocket) {
         history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}`);
         void app("x/mcp/sign-in/complete", { url: address }).then(
             (done) => {
+                // The tab that started it hears it; this tab, opened for the sign-in, closes when the browser lets it.
+                try {
+                    const channel = new BroadcastChannel(CHANNEL);
+
+                    channel.postMessage({ signedIn: done.server, tools: done.tools });
+                    channel.close();
+                } catch {
+                    // No channel: the other tab sees it when it reads the list again.
+                }
+
                 pocket.notify("info", `Signed in to ${done.server}: ${done.tools} tools.`);
                 void settledSoon();
+                setTimeout(() => window.close(), 600);
             },
             (error) => pocket.notify("error", error.message),
         );
         pocket.openPage("plugins");
+    }
+
+    // A sign-in that ended in another tab: say so here, and read the list again.
+    if (typeof BroadcastChannel === "function") {
+        const channel = new BroadcastChannel(CHANNEL);
+
+        channel.onmessage = (event) => {
+            const { signedIn, tools } = event.data ?? {};
+
+            if (typeof signedIn === "string") {
+                pocket.notify("info", `Signed in to ${signedIn}: ${Number(tools) || 0} tools.`);
+                void settledSoon();
+            }
+        };
+
+        pocket.onDispose(() => channel.close());
     }
 
     async function settledSoon() {
@@ -478,8 +546,8 @@ export default function (pocket) {
         await settled(name, false);
     }
 
-    /** Add a server; one that signs in goes to its sign-in at once. */
-    async function addServer({ name, url, description, key }) {
+    /** Add a server; one that signs in goes to its sign-in at once, in `tab` (opened by the click). */
+    async function addServer({ name, url, description, key }, tab = null) {
         const { text, freeKey } = await mcpSettings();
         const entry = { url, ...(description ? { description } : {}) };
         const change = {};
@@ -502,7 +570,9 @@ export default function (pocket) {
         await refresh();
 
         if (server?.state === "signed-out" && server.auth === "oauth") {
-            await signIn(pocket, name);
+            await signIn(pocket, name, tab);
+        } else {
+            tab?.close();
         }
 
         return server;
@@ -1137,16 +1207,26 @@ export default function (pocket) {
             setBusy(true);
             setError(null);
 
-            try {
-                const server = await addServer({
-                    name,
-                    url,
-                    description: description.trim(),
-                    key: useKey ? key.trim() : "",
-                });
+            // Opened now, while the click is handled: after the awaits below, a browser blocks it as a popup.
+            const tab = useKey ? null : openTab();
 
-                if (server?.state !== "signed-out") {
-                    close();
+            try {
+                const server = await addServer(
+                    {
+                        name,
+                        url,
+                        description: description.trim(),
+                        key: useKey ? key.trim() : "",
+                    },
+                    tab,
+                );
+
+                close();
+
+                if (server?.state === "signed-out") {
+                    pocket.notify("info", `Added ${name}: finish signing in in the new tab.`);
+                    await refresh();
+                } else {
                     pocket.notify(
                         server?.state === "connected" ? "info" : "warning",
                         server?.state === "connected"
@@ -1155,6 +1235,7 @@ export default function (pocket) {
                     );
                 }
             } catch (failure) {
+                tab?.close();
                 setError(failure.message);
             } finally {
                 setBusy(false);
