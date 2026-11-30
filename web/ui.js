@@ -1240,6 +1240,10 @@ const ICONS = {
     key: "M15 7a4 4 0 11-3.9 4.9L3 20v-3h3v-3h3l1.1-1.1A4 4 0 0115 7z",
     users: "M16 20v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 11a4 4 0 100-8 4 4 0 000 8zM22 20v-1a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8",
     sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
+    user: "M12 12a4 4 0 100-8 4 4 0 000 8zM5 20v-1a5 5 0 015-5h4a5 5 0 015 5v1",
+    bell: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
+    server: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
+    chart: "M4 20V10M10 20V4M16 20v-7M2 20h20",
     chat: "M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z",
     fork: "M6 3v12M18 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM18 9a9 9 0 01-9 9",
     command: "M9 6a3 3 0 10-3 3h12a3 3 0 10-3-3v12a3 3 0 103-3H6a3 3 0 103 3z",
@@ -1929,6 +1933,12 @@ export const SheetBack = createContext(null);
 export const SheetInfo = createContext(null);
 
 /**
+ * Set by a page that shows a sheet's content as one of its own sections (the Settings page, `sheets/settings.js`):
+ * `Sheet` then draws only its content, with its actions, and leaves the title, closing, and focus to that page.
+ */
+export const SheetInline = createContext(false);
+
+/**
  * A scrim's press: it closes its layer only when it starts on the scrim itself, not on what the scrim holds, and only
  * with the main button (a right click opens the browser's menu, and must not close anything; on a Mac, Ctrl+click is
  * one).
@@ -1944,11 +1954,16 @@ export function Sheet({ title, onClose, children, wide = false, actions = null, 
     const ref = useRef(null);
     const onBack = useContext(SheetBack);
     const info = useContext(SheetInfo);
+    const inline = useContext(SheetInline);
 
-    useDragToClose(ref, { dir: "down", onClose, enabled: BOTTOM_SHEETS.matches });
+    useDragToClose(ref, { dir: "down", onClose, enabled: !inline && BOTTOM_SHEETS.matches });
 
     // Not the Esc that ends an input method's composing, which belongs to the field.
     useEffect(() => {
+        if (inline) {
+            return undefined;
+        }
+
         const onKey = (event) =>
             event.key === "Escape" && !event.isComposing && event.keyCode !== 229 && onClose();
 
@@ -1962,7 +1977,7 @@ export function Sheet({ title, onClose, children, wide = false, actions = null, 
     useEffect(() => {
         const sheet = ref.current;
 
-        if (sheet && !sheet.contains(document.activeElement)) {
+        if (!inline && sheet && !sheet.contains(document.activeElement)) {
             const field = matchMedia("(pointer: coarse)").matches
                 ? null
                 : sheet.querySelector("[autofocus]");
@@ -1970,6 +1985,13 @@ export function Sheet({ title, onClose, children, wide = false, actions = null, 
             (field ?? sheet).focus({ preventScroll: true });
         }
     }, []);
+
+    if (inline) {
+        return html`<div class=${`sheet-inline ${className}`} ref=${ref}>
+            ${actions && html`<div class="sheet-inline-actions">${actions}</div>`}
+            ${children}
+        </div>`;
+    }
 
     return html`<div
         class="overlay"
