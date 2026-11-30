@@ -958,6 +958,30 @@ test("a lead with its answers off hears nothing from an archived linked session"
     }
 });
 
+test("a message to a resolved (archived) linked session reopens it when its run starts", async () => {
+    const id = await source();
+    const ends = runEnds(app);
+
+    try {
+        const { session: target, address } = await start(id);
+
+        await until(() => ends.count(target) === 1, "the first run");
+        await archive(id, address);
+        assert.equal(app.sessionMeta(target)?.archived, true);
+
+        await send(id, address);
+        await until(() => app.sessionMeta(target)?.archived === false, "reopened by its run");
+        assert.equal(
+            (await app.linkedSessions.list(id)).find((each) => each.address === address)?.archived,
+            false,
+        );
+        await until(() => ends.count(target) === 2, "the reopened session's run");
+        assert.equal(app.sessionMeta(target)?.archived, false, "its run's end leaves it open");
+    } finally {
+        ends.off();
+    }
+});
+
 test("turning a lead's answers back on brings them back and removes the switch", async () => {
     const id = await source();
     const ends = runEnds(app);
