@@ -1375,6 +1375,11 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                     threads,
                     name: file?.name ?? project.name,
                     folders: file?.folders ?? [],
+                    // Where the project's folders are on disk: its own first, then those it lists, as threads get them.
+                    paths: threadFolders({
+                        folder: inPipCopy(project.folder),
+                        file: file ?? {},
+                    }),
                     models: file?.models ?? {},
                     ...(file?.icon === undefined ? {} : { icon: file.icon }),
                     ...(file?.goal === undefined ? {} : { goal: file.goal }),

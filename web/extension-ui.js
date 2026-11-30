@@ -37,6 +37,7 @@ import {
     store,
 } from "./store.js";
 import { askPipFrom, openPip } from "./pip.js";
+import { FolderTree } from "./files-panel.js";
 import { DockHead, isDockTab } from "./side-dock.js";
 import { fromExtensions, SLOTS, slotsChanged } from "./slots.js";
 import { setCallCard, setCallSession, setCallSummary } from "./turns.js";
@@ -1032,6 +1033,11 @@ function pocketFor(record) {
         Loader,
         Markdown,
         Switch,
+        /**
+         * Folders as the Files tab shows its folder: `roots` (`{ path, label }` each) folded until opened, their files
+         * opening as Files opens them. Reads through the session open in the tab, as the Files tab does.
+         */
+        FolderTree,
         /** A step back for what the module shows over its own view: back (a swipe, the back button) calls `close`. */
         useBack,
         /** Who uses this tab. */

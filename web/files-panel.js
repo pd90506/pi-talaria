@@ -234,6 +234,146 @@ function Matches({ query, root, onPick }) {
     </div>`;
 }
 
+/** Arrows move through a tree as in an editor's: up and down, right opens a folder, left closes it or goes up. */
+function treeKeys(expanded, toggle) {
+    return (event) => {
+        const rows = [...event.currentTarget.querySelectorAll(".ft-row[data-path]")];
+        const at = rows.indexOf(document.activeElement);
+        const row = rows[at];
+
+        // Alt with an arrow stays the app's: Alt+↑/↓ switches sessions.
+        if (
+            event.altKey ||
+            !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+        ) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (event.key === "Home" || event.key === "End" || at < 0) {
+            rows[event.key === "End" ? rows.length - 1 : 0]?.focus();
+
+            return;
+        }
+
+        const path = row.dataset.path;
+        const dir = row.classList.contains("dir");
+        const open = expanded.has(path);
+
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            rows[
+                Math.max(0, Math.min(rows.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)))
+            ]?.focus();
+        } else if (event.key === "ArrowRight") {
+            if (dir && !open) {
+                toggle(path);
+            } else if (dir) {
+                rows[at + 1]?.focus();
+            }
+        } else if (dir && open) {
+            toggle(path);
+        } else {
+            const parent = path.slice(0, path.lastIndexOf("/"));
+
+            rows.find((each) => each.dataset.path === parent)?.focus();
+        }
+    };
+}
+
+/** Focus follows a file that covers the tree: into its header, and back to its row when it goes. */
+function useFileFocus(ref, covered, selected) {
+    const coveredNow = useRef(covered);
+
+    coveredNow.current = covered;
+    useEffect(() => {
+        if (!covered) {
+            return undefined;
+        }
+
+        const box = ref.current;
+        const path = selected.path;
+
+        if (document.activeElement === document.body || box?.contains(document.activeElement)) {
+            box?.querySelector(".ft-view:not(.leaving) .ft-view-head button")?.focus({
+                preventScroll: true,
+            });
+        }
+
+        return () => {
+            const left = document.activeElement;
+
+            if (
+                !coveredNow.current &&
+                box?.isConnected &&
+                (left === document.body || box.querySelector(".ft-view")?.contains(left))
+            ) {
+                box.querySelector(`.ft-row[data-path="${CSS.escape(path)}"]`)?.focus({
+                    preventScroll: true,
+                });
+            }
+        };
+    }, [covered, selected?.path]);
+}
+
+/** The open file, beside the tree or over it; with nothing open and room beside, a word on picking one. */
+function OpenFile({ shown, selected, side, covered, head, closeFile, close, pick }) {
+    const name = shown?.path.split("/").pop();
+
+    return shown
+        ? html`<div
+                      class=${`ft-view ${selected ? "" : "leaving"}`}
+                      inert=${!selected}
+                      tabindex="-1"
+                      onKeyDown=${(event) => {
+                          // Esc goes back to the tree, as back does, where the file covers it.
+                          if (covered && event.key === "Escape" && !event.defaultPrevented) {
+                              event.preventDefault();
+                              closeFile();
+                          }
+                      }}
+                  >
+                      <div class="ft-view-head">
+                          ${
+                              !side &&
+                              html`<button
+                                  class="icon-button"
+                                  type="button"
+                                  aria-label=${shown.from === "changes" ? "Back to Changes" : "Back to the files"}
+                                  onClick=${closeFile}
+                              >
+                                  <${Icon} name="back" size=${22} />
+                              </button>`
+                          }
+                          <strong class="ft-view-name" title=${shown.path}>${name}</strong>
+                          ${
+                              side &&
+                              html`<button
+                                  class="icon-button"
+                                  type="button"
+                                  aria-label="Close the file"
+                                  title="Close the file"
+                                  onClick=${close}
+                              >
+                                  <${Icon} name="close" size=${16} />
+                              </button>`
+                          }
+                      </div>
+                      <${FileView}
+                          key=${`${shown.path}:${shown.line ?? ""}:${head}`}
+                          path=${shown.path}
+                          line=${shown.line}
+                          refresh=${shown.n}
+                          onOpen=${(path) => pick(path)}
+                      />
+                  </div>`
+        : side &&
+              html`<div class="ft-view ft-empty">
+                      <${Icon} name="file" size=${26} />
+                      <p class="muted small">Pick a file to read it here.</p>
+                  </div>`;
+}
+
 // ─── The tile ──────────────────────────────────────────────────────────────────────
 
 /**
@@ -365,50 +505,7 @@ function FilesTab({ changes, covering }) {
             return next;
         });
 
-    /** Arrows move through the tree as in an editor's: up and down, right opens a folder, left closes it or goes up. */
-    const onTreeKey = (event) => {
-        const rows = [...event.currentTarget.querySelectorAll(".ft-row[data-path]")];
-        const at = rows.indexOf(document.activeElement);
-        const row = rows[at];
-
-        // Alt with an arrow stays the app's: Alt+↑/↓ switches sessions.
-        if (
-            event.altKey ||
-            !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
-        ) {
-            return;
-        }
-
-        event.preventDefault();
-
-        if (event.key === "Home" || event.key === "End" || at < 0) {
-            rows[event.key === "End" ? rows.length - 1 : 0]?.focus();
-
-            return;
-        }
-
-        const path = row.dataset.path;
-        const dir = row.classList.contains("dir");
-        const open = expanded.has(path);
-
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            rows[
-                Math.max(0, Math.min(rows.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)))
-            ]?.focus();
-        } else if (event.key === "ArrowRight") {
-            if (dir && !open) {
-                toggle(path);
-            } else if (dir) {
-                rows[at + 1]?.focus();
-            }
-        } else if (dir && open) {
-            toggle(path);
-        } else {
-            const parent = path.slice(0, path.lastIndexOf("/"));
-
-            rows.find((each) => each.dataset.path === parent)?.focus();
-        }
-    };
+    const onTreeKey = treeKeys(expanded, toggle);
 
     const changed = new Map();
     const changedDirs = new Set();
@@ -441,40 +538,8 @@ function FilesTab({ changes, covering }) {
     const [kept] = usePresence(selected, 240);
     const shown = selected ?? (side ? null : kept);
     const covered = !side && Boolean(selected);
-    const name = shown?.path.split("/").pop();
-    const coveredNow = useRef(covered);
 
-    coveredNow.current = covered;
-    // Focus follows the file: into its header when it covers the tree (whose row it was on goes inert), and back to
-    // its row when it goes, unless something else took focus meanwhile.
-    useEffect(() => {
-        if (!covered) {
-            return undefined;
-        }
-
-        const box = ref.current;
-        const path = selected.path;
-
-        if (document.activeElement === document.body || box?.contains(document.activeElement)) {
-            box?.querySelector(".ft-view:not(.leaving) .ft-view-head button")?.focus({
-                preventScroll: true,
-            });
-        }
-
-        return () => {
-            const left = document.activeElement;
-
-            if (
-                !coveredNow.current &&
-                box?.isConnected &&
-                (left === document.body || box.querySelector(".ft-view")?.contains(left))
-            ) {
-                box.querySelector(`.ft-row[data-path="${CSS.escape(path)}"]`)?.focus({
-                    preventScroll: true,
-                });
-            }
-        };
-    }, [covered, selected?.path]);
+    useFileFocus(ref, covered, selected);
 
     // The folder is known once the conversation's view arrives.
     if (root === "") {
@@ -550,60 +615,16 @@ function FilesTab({ changes, covering }) {
                 }
             </div>
         </div>
-        ${
-            shown
-                ? html`<div
-                      class=${`ft-view ${selected ? "" : "leaving"}`}
-                      inert=${!selected}
-                      tabindex="-1"
-                      onKeyDown=${(event) => {
-                          // Esc goes back to the tree, as back does, where the file covers it.
-                          if (covered && event.key === "Escape" && !event.defaultPrevented) {
-                              event.preventDefault();
-                              closeFile();
-                          }
-                      }}
-                  >
-                      <div class="ft-view-head">
-                          ${
-                              !side &&
-                              html`<button
-                                  class="icon-button"
-                                  type="button"
-                                  aria-label=${shown.from === "changes" ? "Back to Changes" : "Back to the files"}
-                                  onClick=${closeFile}
-                              >
-                                  <${Icon} name="back" size=${22} />
-                              </button>`
-                          }
-                          <strong class="ft-view-name" title=${shown.path}>${name}</strong>
-                          ${
-                              side &&
-                              html`<button
-                                  class="icon-button"
-                                  type="button"
-                                  aria-label="Close the file"
-                                  title="Close the file"
-                                  onClick=${() => setSelected(null)}
-                              >
-                                  <${Icon} name="close" size=${16} />
-                              </button>`
-                          }
-                      </div>
-                      <${FileView}
-                          key=${`${shown.path}:${shown.line ?? ""}:${head}`}
-                          path=${shown.path}
-                          line=${shown.line}
-                          refresh=${shown.n}
-                          onOpen=${(path) => pick(path)}
-                      />
-                  </div>`
-                : side &&
-                  html`<div class="ft-view ft-empty">
-                      <${Icon} name="file" size=${26} />
-                      <p class="muted small">Pick a file to read it here.</p>
-                  </div>`
-        }
+        <${OpenFile}
+            shown=${shown}
+            selected=${selected}
+            side=${side}
+            covered=${covered}
+            head=${head}
+            closeFile=${closeFile}
+            close=${() => setSelected(null)}
+            pick=${pick}
+        />
     </div>`;
 }
 
@@ -685,4 +706,148 @@ function FilesPanelContent({ leaving = false }) {
             <${DiffReview} active=${filesTab === "changes"} covering=${!beside && !leaving} />
         </div>
     </section>`;
+}
+
+// ─── Folders ───────────────────────────────────────────────────────────────────────
+
+/** Which of a FolderTree's folders are open, per key: kept for the tab, as the Files tab keeps its own. */
+const foldersKey = (key) => `pocket.folderTree.${key}`;
+
+/**
+ * Several folders as the Files tab shows one: each a row, folded until opened, then its tree, whose files open as the
+ * Files tab opens them (beside the tree where there is room, over it where not). `roots`: `{ path, label }` each,
+ * absolute paths; `storage`: what keeps which are open apart from other trees, for the tab; `title` and `action`, the
+ * words and the button (an Edit, say) on its bar.
+ */
+export function FolderTree({ roots, storage = "default", title = "Folders", action = null }) {
+    const { conversationId: id, server, view } = store.state;
+    const key = `${storage}:${id}`;
+    const [expanded, setExpanded] = useState(() => {
+        try {
+            return new Set(JSON.parse(sessionStorage.getItem(foldersKey(key))) ?? []);
+        } catch {
+            return new Set();
+        }
+    });
+    const [selected, setSelected] = useState(null);
+    const [version, setVersion] = useState(0);
+    const head = JSON.stringify(view.branch);
+    const ref = useRef(null);
+    const width = useWidth(ref);
+    const side = width >= SIDE_BY_SIDE;
+    const picks = useRef(0);
+
+    const update = (change) =>
+        setExpanded((before) => {
+            const next = change(before);
+
+            try {
+                sessionStorage.setItem(foldersKey(key), JSON.stringify([...next]));
+            } catch {
+                // Kept for this view only.
+            }
+
+            return next;
+        });
+    const toggle = (path) =>
+        update((before) => {
+            const next = new Set(before);
+
+            if (next.has(path)) {
+                next.delete(path);
+            } else {
+                next.add(path);
+            }
+
+            return next;
+        });
+    const pick = (path, line) => setSelected({ path, line, n: ++picks.current });
+    const closeFile = () => setSelected(null);
+    const ctx = {
+        id,
+        expanded,
+        selected: selected?.path,
+        changed: new Map(),
+        changedDirs: new Set(),
+        version: `${version}:${head}`,
+        toggle,
+        pick,
+    };
+    const covered = !side && Boolean(selected);
+
+    // Where the file covers the tree, back goes back to the tree; the file slides away over it (kept a moment after).
+    useBack(covered && width > 0, closeFile);
+    const [kept] = usePresence(selected, 240);
+    const shown = selected ?? (side ? null : kept);
+
+    useFileFocus(ref, covered, selected);
+
+    return html`<div class=${`ft folder-tree ${side ? "side" : ""}`} ref=${ref}>
+        <div class="ft-pane" inert=${covered} aria-hidden=${covered ? "true" : undefined}>
+            <div class="ft-tools">
+                <span class="ft-tools-title">${title}</span>
+                ${action}
+                <button
+                    class="icon-button"
+                    type="button"
+                    title="Fold every folder"
+                    aria-label="Fold every folder"
+                    onClick=${() => update(() => new Set())}
+                >
+                    <${Icon} name="down" size=${15} />
+                </button>
+                <button
+                    class="icon-button"
+                    type="button"
+                    title="Look again"
+                    aria-label="Refresh"
+                    onClick=${() => {
+                        folders.clear();
+                        setVersion(version + 1);
+                    }}
+                >
+                    <${Icon} name="reload" size=${15} />
+                </button>
+            </div>
+            <div
+                class="ft-tree"
+                role="tree"
+                aria-label="Folders"
+                onKeyDown=${treeKeys(expanded, toggle)}
+            >
+                ${roots.map((root) => {
+                    const open = expanded.has(root.path);
+
+                    return html`<div key=${root.path} role="none" class="ft-root">
+                        <button
+                            type="button"
+                            role="treeitem"
+                            aria-expanded=${open ? "true" : "false"}
+                            class="ft-row dir ft-root-row"
+                            data-path=${root.path}
+                            title=${root.path}
+                            onClick=${(event) =>
+                                revealAsked(event) ? revealFile(root.path) : toggle(root.path)}
+                        >
+                            <${Icon} name="chevron" size=${11} class=${`chev ${open ? "open" : ""}`} />
+                            <${Icon} name="folder" size=${14} class="ft-root-icon" />
+                            <span class="ft-name">${root.label}</span>
+                            <span class="ft-parent">${shortPath(root.path, server?.home)}</span>
+                        </button>
+                        ${open && html`<${TreeFolder} path=${root.path} depth=${1} ctx=${ctx} />`}
+                    </div>`;
+                })}
+            </div>
+        </div>
+        <${OpenFile}
+            shown=${shown}
+            selected=${selected}
+            side=${side}
+            covered=${covered}
+            head=${head}
+            closeFile=${closeFile}
+            close=${closeFile}
+            pick=${pick}
+        />
+    </div>`;
 }

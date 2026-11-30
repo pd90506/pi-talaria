@@ -3000,6 +3000,24 @@ export interface FenceProps {
 }
 
 /**
+ * The props of `pocket.FolderTree`.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface FolderTreeProps {
+    /**
+     * The folders, in order: an absolute path and the name its row shows.
+     * @since 0.31.0
+     */
+    roots: { path: string; label: string }[];
+    /**
+     * Keeps which folders are open apart from other trees', for the tab.
+     * @since 0.31.0
+     */
+    storage?: string;
+}
+
+/**
  * The props of `pocket.Switch`.
  * @since 0.14.0
  */
@@ -3158,6 +3176,13 @@ export interface Pocket {
      * @since 0.14.0
      */
     readonly Switch: FunctionComponent<SwitchProps>;
+    /**
+     * Folders as the Files tab shows its folder: each folded until opened, then its tree, whose files open as Files
+     * opens them. It reads through the session open in the tab.
+     * @since 0.31.0
+     * @experimental
+     */
+    readonly FolderTree: FunctionComponent<FolderTreeProps>;
     /**
      * A step back: while `open` is true, the browser's back (a phone's swipe, the back button) calls `close`, which must
      * make `open` false, before it goes anywhere else.

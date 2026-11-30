@@ -14253,6 +14253,47 @@ textarea.notes {
     padding: 2px 6px 10px;
 }
 
+/* Several folders' trees (pocket.FolderTree): a bar with their name, then a row for each folder, folded until opened. */
+.folder-tree {
+    position: relative;
+}
+
+.folder-tree .ft-tools {
+    padding: 4px 2px 6px 8px;
+}
+
+.ft-tools-title {
+    flex: 1;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.folder-tree .ft-tree {
+    padding: 2px 0 10px;
+}
+
+.ft-root + .ft-root {
+    margin-top: 2px;
+}
+
+.ft-root-row {
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.ft-root-row .ft-root-icon {
+    flex: none;
+    color: var(--muted);
+}
+
+.ft-root-row .ft-name {
+    flex: none;
+    max-width: 60%;
+    font-weight: 500;
+}
+
 .ft-spacer {
     width: 12px;
     flex: none;
