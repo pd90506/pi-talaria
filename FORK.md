@@ -423,3 +423,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Core, C7, for the report hold, the terminated-run rule, and the push; Extension, C6, for `quiet`, the rules, and `kind`. No stored data changes.
 - **Sync:** `linked-sessions.ts` (`#reportUnlessPersonal`, `#report`), `alerts.ts` (`#pushDone`).
 - **Upstream:** yes for the report hold (upstream's leads get the same half answers); maybe for `kind: "explore"`.
+
+### Wait for a subagent's answer, and `explore`: a search a subagent runs (this PR)
+
+- **What:** `subagent` spawn and send take `wait: true`: the call returns the subagent's answer as its result instead of a report later (several in one round wait together). The reporter gives its report to the waiting call (`SubagentsDoc.waited`, by reporter id) while that call runs; a call that ended (stopped, or cut off by a restart) leaves the report to go as any other. A new tool, `explore` (a question; `model` when the owner lists models), spawns a `kind: "explore"` subagent with `wait` and returns only its answer, as Claude Code's Explore and its tools that a subagent runs (a web fetch) do: Pi asks a question instead of deciding to delegate. It waits for tool search beside `subagent`; a project's thread gets both from its start; a coordinator refuses it. The thread rules point reading across files to `explore`. `project_thread`'s description is shorter, so the fork's tools fit `FORK_LIMIT` again (#76 went over it).
+- **Why:** after #76 the user asked how Claude Projects' threads use helpers without being asked (2026-11-30): through tools that a subagent runs and a foreground wait, which pi-talaria lacked.
+- **Files:** `src/server/docs.ts`, `src/server/extensions/subagents.ts`, `src/server/extensions/tool-search.ts`, `src/server/extensions/talaria-projects.ts`, test `subagent-wait.test.ts`.
+- **Kind:** Extension, C6. `SubagentsDoc` gains an optional field (`waited`): no data version change.
+- **Sync:** `subagents.ts` (the reporter's `report` phase, the tool's end).
+- **Upstream:** yes for `wait` (general); maybe for `explore`.
