@@ -103,9 +103,9 @@ sudo systemctl start pi-pocket@lan
 If the unit file changed, copy it again and run `sudo systemctl daemon-reload` before starting.
 
 > [!NOTE]
-> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: App menu → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
+> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: Settings → Server → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
 
-App menu → **Update Pi Pocket** can also update the checkout from the app, when the service user owns it (`sudo chown -R pi-pocket: /opt/pi-pocket`). With the checkout owned by another user, as in the steps above, the sheet only says when a new version is out. A global npm install (`npm install -g pi-pocket`) updates from the sheet the same way, when the service user can write the folder that holds the package. An update from the app does not back up the data folder: for a release whose notes have a warning, back it up first, as above.
+Settings → **Update Pi Pocket** can also update the checkout from the app, when the service user owns it (`sudo chown -R pi-pocket: /opt/pi-pocket`). With the checkout owned by another user, as in the steps above, the sheet only says when a new version is out. A global npm install (`npm install -g pi-pocket`) updates from the sheet the same way, when the service user can write the folder that holds the package. An update from the app does not back up the data folder: for a release whose notes have a warning, back it up first, as above.
 
 ## When it does not start
 

@@ -42,9 +42,9 @@ On Windows the one-time link is on Edge's command line, and only there: it is sp
 ## What the apps rely on
 
 > [!NOTE]
-> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: App menu → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
+> pi-talaria removed **Update Pi Pocket** (the in-app self-update). It updates through release slots instead: Settings → Server → **Versions** ([self-editing.md](self-editing.md#releases)). What this page says about updates from the app is upstream's, kept for syncs.
 
-A newer installer replaces the app and its package; App menu → **Update Pi Pocket** replaces only the package. So an installed app runs against newer `pi-pocket` packages, never older ones (it refuses them), and these stay as they are: `--desktop`, `launcher-running.json` (its fields only grow), `/api/pocket/info`, `/api/sign-in-link`, `/login?once=`, and `/api/restart`.
+A newer installer replaces the app and its package; Settings → **Update Pi Pocket** replaces only the package. So an installed app runs against newer `pi-pocket` packages, never older ones (it refuses them), and these stay as they are: `--desktop`, `launcher-running.json` (its fields only grow), `/api/pocket/info`, `/api/sign-in-link`, `/login?once=`, and `/api/restart`.
 
 ## What the window does not do yet
 
