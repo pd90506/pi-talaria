@@ -17,6 +17,7 @@ import {
 import { useBack } from "./back.js";
 import { parseKeys, setBoxKeys } from "./box-keys.js";
 import { describersChanged, setCallDescriber } from "./calls.js";
+import { setCommandHider } from "./command-limits.js";
 import { jumpToEntry } from "./jump.js";
 import { modulePresentationMode, setPresentationMode } from "./entry-presentation.js";
 import { markdownChanged, setFences, setMath } from "./markdown-ext.js";
@@ -503,6 +504,8 @@ async function load(entry) {
         arrangements: new Map(),
         // How its own tools' calls show (`pocket.toolCall`), by tool.
         calls: new Map(),
+        // Which commands it hides in a session (`pocket.hideCommands`), or null.
+        hides: null,
         // The tools its module installs, whose calls it may describe; none known from a server before that list.
         tools: Array.isArray(entry.tools) ? entry.tools : null,
         disposers: [],
@@ -610,6 +613,7 @@ function teardown(record) {
 
     record.arrangements.clear();
     slotsChanged();
+    record.hides = null;
 
     if (record.calls.size > 0) {
         record.calls.clear();
@@ -1364,6 +1368,39 @@ function pocketFor(record) {
                 },
             });
         },
+        /**
+         * Hide commands of the message box in some sessions: `hide(conversationId)` gives their names (`skill:*` for
+         * every skill), or nothing. They neither show nor run there. Again replaces it; `remove` takes it back.
+         */
+        hideCommands(hide) {
+            tick(record);
+
+            if (typeof hide !== "function") {
+                throw new Error("pocket.hideCommands: give a function of the conversation id");
+            }
+
+            const current = (conversationId) => {
+                const names = hide(conversationId);
+
+                return Array.isArray(names) ? names.filter((each) => typeof each === "string") : [];
+            };
+
+            if (live()) {
+                record.hides = current;
+                redraw();
+            }
+
+            return Object.freeze({
+                remove() {
+                    tick(record);
+
+                    if (live() && record.hides === current) {
+                        record.hides = null;
+                        redraw();
+                    }
+                },
+            });
+        },
         /** How calls of one of its tools show: in a line in transcripts, and in a group's summary. */
         toolCall(spec) {
             tick(record);
@@ -1630,6 +1667,23 @@ function described(record, tool, field, run, args, max) {
 
     return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
+
+// Every live module's hidden commands for a session, together.
+setCommandHider((conversationId) =>
+    order.flatMap((module) => {
+        const record = modules.get(module);
+
+        if (!liveRecord(record) || record.hides === null) {
+            return [];
+        }
+
+        try {
+            return record.hides(conversationId);
+        } catch {
+            return [];
+        }
+    }),
+);
 
 setCallDescriber((tool, args) => {
     const found = describerOf(tool);
