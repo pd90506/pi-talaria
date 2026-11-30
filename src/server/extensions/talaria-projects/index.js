@@ -50,6 +50,8 @@ const FILTERS = [
 const PR_PATH =
     "M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M13 6h3a2 2 0 0 1 2 2v7 M6 9v12";
 const FILTER_PATH = "M3 6h18 M7 12h10 M10 18h4";
+/** Lucide's layout-template, for the Artifacts tab. */
+const ARTIFACTS_PATH = "M3 3h18v7H3z M3 14h9v7H3z M16 14h5v7h-5z";
 const MEMORY_PATH =
     "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z";
 
@@ -889,19 +891,6 @@ export default function setup(pocket) {
                 >
                     <${Icon} path=${FILTER_PATH} size=${18} />
                 </button>
-                <button
-                    type="button"
-                    class="icon-button talaria-memory-button"
-                    aria-label="Project memory"
-                    title="Project memory"
-                    onClick=${() =>
-                        pocket.openSheet("project-memory", {
-                            level: project.id,
-                            name: project.name,
-                        })}
-                >
-                    <${Icon} path=${MEMORY_PATH} size=${18} />
-                </button>
                 ${
                     menu &&
                     html`<div class="talaria-menu talaria-filter-menu" role="menu">
@@ -1323,6 +1312,273 @@ export default function setup(pocket) {
         />`;
     }
 
+    /** The coordinator's project: its side panels show only beside it, and a thread in full view is a session's. */
+    function useCoordinated() {
+        const { data, failure: failed } = useProjects();
+        const shown = useShown();
+        const project = projectOf(data, shown);
+
+        return {
+            data,
+            failed,
+            project: project?.coordinator === shown ? project : undefined,
+        };
+    }
+
+    /** What the panels show while the projects load, or failed to. */
+    const waiting = (failed) =>
+        failed
+            ? html`<div class="error-box">${failed}</div>
+                  <button class="button" onClick=${() => void refresh()}>Try again</button>`
+            : html`<${Loader} label="Reading the project" />`;
+
+    /** A section of the Context tab: its title, then what it holds. */
+    function ContextSection({ title, action = null, children }) {
+        return html`<section class="talaria-context-section">
+            <div class="talaria-context-head">
+                <h3>${title}</h3>
+                ${action}
+            </div>
+            ${children}
+        </section>`;
+    }
+
+    /**
+     * The Context tab, as Claude Projects' Context: what every session of the project starts from. Its instructions
+     * (the project's AGENTS.md), what it works on, its folders and repository, and its memory.
+     */
+    function ContextPanel() {
+        const { data, failed, project } = useCoordinated();
+        const [instructions, setInstructions] = useState(null);
+        const [memory, setMemory] = useState(null);
+        const owner = pocket.me()?.role === "owner";
+        const id = project?.id;
+
+        useEffect(() => {
+            if (id === undefined) {
+                return undefined;
+            }
+
+            let live = true;
+
+            const load = () => {
+                pocket.api(`projects/${encodeURIComponent(id)}/instructions`).then(
+                    (found) => live && setInstructions(found.text ?? ""),
+                    () => live && setInstructions(""),
+                );
+                pocket.api(`memory/${encodeURIComponent(id)}`).then(
+                    (found) => live && setMemory(found.files ?? []),
+                    () => live && setMemory([]),
+                );
+            };
+
+            load();
+
+            const off = pocket.on("changed", load);
+
+            return () => {
+                live = false;
+                off?.();
+            };
+        }, [id]);
+
+        if (data === null) {
+            return waiting(failed);
+        }
+
+        if (project === undefined) {
+            return html`<p class="muted">Open a project's coordinator to see its context.</p>`;
+        }
+
+        const openMemory = () =>
+            pocket.openSheet("project-memory", { level: project.id, name: project.name });
+        const edit =
+            owner &&
+            html`<button
+                type="button"
+                class="link talaria-context-edit"
+                onClick=${() => pocket.openSheet("project-settings")}
+            >
+                Edit
+            </button>`;
+        const folders = [
+            ...(project.repository ? [["Repository", project.repository]] : []),
+            ...(project.folders ?? []).map((folder) => ["Folder", folder]),
+        ];
+
+        return html`<div class="talaria-panel talaria-context">
+            ${
+                project.goal &&
+                html`<${ContextSection} title="Working on" action=${edit}>
+                    <p class="talaria-context-text">${project.goal}</p>
+                <//>`
+            }
+            <${ContextSection} title="Instructions" action=${edit}>
+                ${
+                    instructions === null
+                        ? html`<${Loader} label="Reading the instructions" />`
+                        : instructions.trim() === ""
+                          ? html`<p class="muted small">
+                                No instructions yet. Every session of the project reads them.
+                            </p>`
+                          : html`<pre class="talaria-context-instructions">${instructions}</pre>`
+                }
+            <//>
+            <${ContextSection} title="Folders" action=${edit}>
+                ${
+                    folders.length === 0
+                        ? html`<p class="muted small">Threads work in the project's own folder.</p>`
+                        : html`<ul class="talaria-context-list">
+                              ${folders.map(
+                                  ([kind, where]) =>
+                                      html`<li key=${where}>
+                                          <span class="muted small">${kind}</span>
+                                          <span class="mono small">${where}</span>
+                                      </li>`,
+                              )}
+                          </ul>`
+                }
+            <//>
+            <${ContextSection}
+                title="Memory"
+                action=${html`<button
+                    type="button"
+                    class="link talaria-context-edit"
+                    onClick=${openMemory}
+                >
+                    Open
+                </button>`}
+            >
+                ${
+                    memory === null
+                        ? html`<${Loader} label="Reading the memory" />`
+                        : memory.length === 0
+                          ? html`<p class="muted small">
+                                No memory files yet. The coordinator and threads keep them.
+                            </p>`
+                          : html`<ul class="talaria-context-list">
+                                ${memory.map(
+                                    (each) =>
+                                        html`<li key=${each.name}>
+                                            <button
+                                                type="button"
+                                                class="talaria-context-file"
+                                                onClick=${openMemory}
+                                            >
+                                                <${Icon} path=${MEMORY_PATH} size=${14} />
+                                                <span class="mono small grow">${each.name}</span>
+                                                <span class="muted small"
+                                                    >${shortWhen(each.at)}</span
+                                                >
+                                            </button>
+                                        </li>`,
+                                )}
+                            </ul>`
+                }
+            <//>
+        </div>`;
+    }
+
+    /** What an artifact is, in a word: a deck, a page, a document, or an image. */
+    const artifactKind = (entry) =>
+        entry.kind === "deck"
+            ? "Deck"
+            : entry.type === "markdown"
+              ? "Document"
+              : entry.type === "svg"
+                ? "Image"
+                : "Page";
+
+    /**
+     * The Artifacts tab: every artifact the project made (its coordinator's, its threads', and their helpers'), newest
+     * first, as cards with a small preview of the page. A tap opens it in the session that made it.
+     */
+    function ArtifactsPanel() {
+        const { data, failed, project } = useCoordinated();
+        const [list, setList] = useState(null);
+        const [error, setError] = useState(null);
+        const id = project?.id;
+        // Read again as the project's threads move: a thread that published says so in its report.
+        const stamp = project?.lastActive;
+
+        useEffect(() => {
+            if (id === undefined) {
+                return undefined;
+            }
+
+            let live = true;
+
+            pocket.api(`projects/${encodeURIComponent(id)}/artifacts`).then(
+                (found) => {
+                    if (live) {
+                        setList(found.artifacts ?? []);
+                        setError(null);
+                    }
+                },
+                (failure) => live && setError(failure.message),
+            );
+
+            return () => {
+                live = false;
+            };
+        }, [id, stamp]);
+
+        if (data === null) {
+            return waiting(failed);
+        }
+
+        if (project === undefined) {
+            return html`<p class="muted">Open a project's coordinator to see its artifacts.</p>`;
+        }
+
+        return html`<div class="talaria-panel talaria-artifacts">
+            ${error && html`<div class="error-box">${error}</div>`}
+            ${list === null && !error && html`<${Loader} label="Looking for artifacts" />`}
+            ${
+                list?.length === 0 &&
+                html`<p class="talaria-empty muted small">
+                    No artifacts yet. Pages, documents, and decks the project's threads make show
+                    here.
+                </p>`
+            }
+            <div class="talaria-artifact-grid">
+                ${(list ?? []).map(
+                    (entry) =>
+                        html`<button
+                            key=${`${entry.session}:${entry.id}`}
+                            type="button"
+                            class="talaria-artifact"
+                            title=${`${entry.title} · v${entry.current}`}
+                            onClick=${() =>
+                                pocket.openConversation(entry.session, {
+                                    artifact: entry.id,
+                                    version: entry.current,
+                                })}
+                        >
+                            <span class="talaria-artifact-preview" aria-hidden="true">
+                                <iframe
+                                    src=${`/a/${entry.session}/${encodeURIComponent(entry.id)}/${entry.current}`}
+                                    sandbox="allow-scripts"
+                                    loading="lazy"
+                                    tabindex="-1"
+                                    title=""
+                                ></iframe>
+                            </span>
+                            <span class="talaria-artifact-text">
+                                <span class="talaria-artifact-title">${entry.title}</span>
+                                <span class="talaria-artifact-when muted small">
+                                    ${shortWhen(entry.updatedAt)}
+                                </span>
+                            </span>
+                            <span class="talaria-artifact-from muted small">
+                                ${`${artifactKind(entry)} · ${entry.role === "coordinator" ? "Coordinator" : entry.sessionTitle}`}
+                            </span>
+                        </button>`,
+                )}
+            </div>
+        </div>`;
+    }
+
     /** Chips on a session's row and on PiP's cards: a project's coordinator, or one of its threads. */
     function chipsOf(session) {
         const project = projectOf(latest, session.id);
@@ -1503,15 +1759,37 @@ export default function setup(pocket) {
         pocket.sidebar({ id: "projects", title: "Projects", component: ProjectsNav });
     }
 
+    /** The project's panels have the dock to themselves beside its coordinator, and are not there elsewhere. */
+    const coordinatorTab = () =>
+        projectOf(latest, pocket.conversationId())?.coordinator === pocket.conversationId()
+            ? "only"
+            : false;
+
     if (typeof pocket.panel === "function") {
         pocket.panel({
             id: "project",
             title: "Threads",
             iconPath: PROJECTS_PATH,
             component: ProjectPanel,
-            // A tab of the dock beside a project's sessions, before Files.
-            tab: () => projectOf(latest, pocket.conversationId()) !== undefined,
-            // Outside a project it has nothing to show: the dock's button opens it where it is a tab.
+            // Beside a project's coordinator, the dock is the project's: Threads, Context, and Artifacts, and no Files,
+            // Changes, Browser, or Design. A thread in full view is a session like any other, with a session's dock.
+            tab: coordinatorTab,
+            topbar: false,
+        });
+        pocket.panel({
+            id: "project-context",
+            title: "Context",
+            iconPath: MEMORY_PATH,
+            component: ContextPanel,
+            tab: coordinatorTab,
+            topbar: false,
+        });
+        pocket.panel({
+            id: "project-artifacts",
+            title: "Artifacts",
+            iconPath: ARTIFACTS_PATH,
+            component: ArtifactsPanel,
+            tab: coordinatorTab,
             topbar: false,
         });
 

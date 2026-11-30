@@ -226,10 +226,9 @@ export default function setup(pocket) {
         iconPath: DESIGN_PATH,
         component: Panel,
         wide: true,
-        // The sidebar's Design row opens it: no button of its own in the top bar.
-        topbar: false,
+        // Its button is in the top bar of the session it works on, so which session's it is shows; a project's
+        // coordinator has its project's panels instead, and no Design (`dockOwner` in `web/extension-ui.js`).
     });
-    pocket.rail({ id: "design", title: "Design", iconPath: DESIGN_PATH, panel: "design" });
     pocket.launcher({
         id: "design",
         label: "Open Design",

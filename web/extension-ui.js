@@ -1943,36 +1943,67 @@ export function closeExtPanel() {
     store.set({ extPanel: null });
 }
 
+/** What a panel's `tab` answers now: true, "only", or false (a `tab` that throws, or answers anything else). */
+function tabAnswer(spec) {
+    try {
+        const answer = spec.tab();
+
+        return answer === true || answer === "only" ? answer : false;
+    } catch {
+        return false;
+    }
+}
+
 /**
- * Modules' panels that are tabs of the dock now (`tab` says so): `{ module, id, title, open }`, `open` while it shows. A
- * `tab` that throws counts as false.
+ * Modules' panels that are tabs of the dock now (`tab` says so): `{ module, id, title, open, only }`, `open` while it
+ * shows. Where one answers "only", the dock is its module's alone: only its panels that answer so are tabs.
  */
 export function dockPanels() {
     const { extPanel } = store.state;
-
-    return added("panel")
-        .filter(({ record, spec }) => {
-            if (!liveRecord(record) || typeof spec.tab !== "function") {
-                return false;
-            }
-
-            try {
-                return spec.tab() === true;
-            } catch {
-                return false;
-            }
-        })
-        .map(({ record, spec }) => ({
+    const tabs = added("panel")
+        .filter(({ record, spec }) => liveRecord(record) && typeof spec.tab === "function")
+        .map(({ record, spec }) => ({ record, spec, answer: tabAnswer(spec) }))
+        .filter(({ answer }) => answer !== false)
+        .map(({ record, spec, answer }) => ({
             module: record.module,
             id: spec.id,
             title: spec.title,
             open: extPanel?.module === record.module && extPanel.id === spec.id,
+            only: answer === "only",
         }));
+    const owner = tabs.find((tab) => tab.only)?.module;
+
+    return owner === undefined ? tabs : tabs.filter((tab) => tab.only && tab.module === owner);
 }
 
-/** The extension panel shows now: one asked for, in a conversation that is there. `App` draws it by this. */
+/**
+ * The module whose panels have the dock to themselves in this conversation (a `tab` answers "only"), or null. Then the
+ * dock has no Files, Changes, or Browser, and other modules' panels neither show nor have top bar buttons: a project's
+ * coordinator has its project's panels, and Design is a session's.
+ */
+export function dockOwner() {
+    return dockPanels().find((tab) => tab.only)?.module ?? null;
+}
+
+/**
+ * The extension panel shows now: one asked for, in a conversation that is there, and that may show there. A panel
+ * with a `tab` shows only while it is a tab; none shows beside a dock another module owns.
+ */
 export function extPanelShown(state = store.state) {
-    return state.extPanel !== null && state.conversationId !== null && !state.missing;
+    if (state.extPanel === null || state.conversationId === null || state.missing) {
+        return false;
+    }
+
+    const { module, id } = state.extPanel;
+    const spec = modules.get(module)?.adds.panel.get(id);
+
+    if (typeof spec?.tab === "function" && tabAnswer(spec) === false) {
+        return false;
+    }
+
+    const owner = dockOwner();
+
+    return owner === null || owner === module;
 }
 
 /** The `close` a panel's component gets: it closes that panel of that version while it shows, and no other panel. */
@@ -2648,8 +2679,10 @@ function topbarItems() {
             id: itemId(record, spec),
             label: spec.title,
             module: record.title,
+            // Beside a dock another module owns (a project's coordinator), none: Design is a session's.
             render: () =>
                 !isDockTab(record.module, spec.id) &&
+                [null, record.module].includes(dockOwner()) &&
                 topbarButton(record, spec, { panel: spec.id }),
         }));
     const actions = added("topbar").map(({ record, spec }) => ({
