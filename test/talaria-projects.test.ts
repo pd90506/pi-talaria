@@ -235,6 +235,14 @@ before(async () => {
             return call("project_thread", { action: "list" });
         }
 
+        if (role === "user" && text.includes("DEBUG_LIST")) {
+            return call("project_thread", { action: "debug" });
+        }
+
+        if (role === "user" && text.includes("DEBUG_READ")) {
+            return call("project_thread", { action: "debug", project: "my-app", to: "chat" });
+        }
+
         if (role === "user" && text.includes("ASK_COORDINATOR")) {
             return call("project_thread", {
                 action: "coordinator",
@@ -1054,4 +1062,245 @@ test("the coordinator attaches the person's newest message whole, and a quote wi
         /<cited author=\\"user\\"[^>]*>\\nSTART_CITED 先看截图，然后minimize\\n第二行\\n/,
     );
     assert.match(brief, /<cited author=\\"user\\"[^>]*>\\n，然后 minimize\\n/);
+});
+
+test("project settings, General: name, icon, and what to work on are kept, and the coordinator reads the goal", async () => {
+    const id = "my-app";
+
+    assert.notEqual(
+        (await call("guest", `projects/${id}/general`, { name: "Theirs" })).status,
+        200,
+    );
+    assert.equal((await call("owner", `projects/${id}/general`, { name: " " })).status, 400);
+    assert.equal(
+        (await call("owner", `projects/${id}/general`, { goal: "x".repeat(8_001) })).status,
+        400,
+    );
+
+    const saved = await call("owner", `projects/${id}/general`, {
+        name: "My App",
+        icon: "🚀",
+        goal: "Ship the GOAL_MARK export fix",
+        autoContinue: false,
+    });
+
+    assert.equal(saved.status, 200);
+    const file = JSON.parse(readFileSync(join(pip, "projects", id, "project.json"), "utf8"));
+
+    assert.equal(file.icon, "🚀");
+    assert.equal(file.goal, "Ship the GOAL_MARK export fix");
+    assert.equal(file.autoContinue, false);
+
+    const listed = (await call("owner", "projects")).data.projects as Record<string, unknown>[];
+    const mine = listed.find((each) => each.id === id)!;
+
+    assert.equal(mine.icon, "🚀");
+    assert.equal(mine.autoContinue, false);
+
+    requests.length = 0;
+    await say(app, coordinator, "hello");
+    assert.match(requests.join("\n"), /<project-goal>\\nShip the GOAL_MARK export fix/);
+
+    // On again: the key goes.
+    await call("owner", `projects/${id}/general`, { autoContinue: true });
+    assert.equal(
+        JSON.parse(readFileSync(join(pip, "projects", id, "project.json"), "utf8")).autoContinue,
+        undefined,
+    );
+});
+
+test("project settings, Memory: the instructions are the project's AGENTS.md, which every new thread reads", async () => {
+    const id = "my-app";
+
+    assert.equal(
+        (await call("owner", `projects/${id}/instructions`, { text: "y".repeat(16_001) })).status,
+        400,
+    );
+    assert.equal(
+        (await call("owner", `projects/${id}/instructions`, { text: "Always RULE_MARK first." }))
+            .status,
+        200,
+    );
+    assert.equal(
+        readFileSync(join(pip, "projects", id, "AGENTS.md"), "utf8"),
+        "Always RULE_MARK first.\n",
+    );
+    assert.equal(
+        (await call("owner", `projects/${id}/instructions`)).data.text,
+        "Always RULE_MARK first.",
+    );
+
+    requests.length = 0;
+    await say(app, coordinator, "START_DEFAULT_THREAD");
+    await until(
+        () => requests.some((each) => each.includes("<project-instructions>")),
+        "a thread's prompt with the instructions",
+    );
+    assert.match(
+        requests.find((each) => each.includes("You are a thread of the project"))!,
+        /<project-instructions>\\nAlways RULE_MARK first\./,
+    );
+
+    // "Tell Claude what to change or remove" reaches the coordinator as the person's.
+    assert.equal(
+        (await call("owner", `projects/${id}/memory-request`, { text: "Forget FORGET_MARK" }))
+            .status,
+        200,
+    );
+    await until(
+        async () =>
+            (await modelTexts(app, coordinator)).some((text) => text.includes("FORGET_MARK")),
+        "the memory request",
+    );
+    assert.match((await modelTexts(app, coordinator)).join("\n"), /memory-request/);
+
+    // Each memory file has a preview.
+    const files = (await call("owner", `memory/${id}`)).data.files as {
+        name: string;
+        preview?: string;
+    }[];
+
+    assert.ok(files.some((each) => each.name === "MEMORY.md" && each.preview !== undefined));
+});
+
+test("project settings, Environment: folders, repository, and worktrees", async () => {
+    const id = "my-app";
+
+    assert.equal(
+        (await call("owner", `projects/${id}/environment`, { folders: [work, "/no/such/folder"] }))
+            .status,
+        400,
+    );
+    assert.equal(
+        (await call("owner", `projects/${id}/environment`, { repository: "not a repo" })).status,
+        400,
+    );
+
+    const saved = await call("owner", `projects/${id}/environment`, {
+        folders: [work],
+        repository: "octo/app",
+        worktrees: false,
+    });
+
+    assert.equal(saved.status, 200);
+    const file = JSON.parse(readFileSync(join(pip, "projects", id, "project.json"), "utf8"));
+
+    assert.deepEqual(file.folders, [work]);
+    assert.equal(file.repository, "octo/app");
+    assert.equal(file.worktrees, false);
+
+    await call("owner", `projects/${id}/environment`, { repository: "", worktrees: true });
+    const after = JSON.parse(readFileSync(join(pip, "projects", id, "project.json"), "utf8"));
+
+    assert.equal(after.repository, undefined);
+    assert.equal(after.worktrees, undefined);
+});
+
+test("project settings, Usage: what the project's threads did and spent", async () => {
+    const usage = await call("owner", `usage/${String(coordinator)}`);
+
+    assert.equal(usage.status, 200);
+    const activity = usage.data.activity as Record<string, number>;
+    const threads = usage.data.threads as { title: string; tokens: number; share: number }[];
+
+    assert.ok((activity.threads ?? 0) >= 1);
+    assert.equal(typeof (usage.data.tokens as Record<string, number>).total, "number");
+    assert.ok(
+        threads.some((each) => each.title === "Count project files" || each.title === "Count"),
+    );
+    assert.notEqual((await call("guest", `usage/${String(coordinator)}`)).status, 200);
+});
+
+test("project settings, Advanced: a paused project does no work until it is resumed", async () => {
+    const id = "my-app";
+
+    assert.equal((await call("owner", `projects/${id}/state`, { paused: true })).status, 200);
+    await assert.rejects(say(app, coordinator, "while paused"), /this project is paused/i);
+
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+
+    await assert.rejects(say(app, thread.id as never, "while paused"), /this project is paused/i);
+
+    assert.equal((await call("owner", `projects/${id}/state`, { paused: false })).status, 200);
+    await say(app, coordinator, "resumed");
+});
+
+test("project settings, Advanced: debug access lets another project read this one, until it is taken back", async () => {
+    const other = (await call("owner", "projects")).data.projects as {
+        id: string;
+        coordinator: number;
+    }[];
+    const second = other.find((each) => each.id === "my-app-2")!;
+    const reader = second.coordinator as unknown as ConversationId;
+
+    await app.commands.configure(reader, owner(app), {
+        model: { provider: "faux", modelId: "faux-1" },
+        thinkingLevel: "off",
+    });
+    await say(app, reader, "DEBUG_LIST");
+    assert.match(
+        (await modelTexts(app, reader)).join("\n"),
+        /No project gives this one debug access/,
+    );
+
+    assert.equal(
+        (await call("owner", "projects/my-app/debug", { grant: "/s/999999", days: 7 })).status,
+        400,
+    );
+    assert.equal(
+        (await call("owner", "projects/my-app/debug", { grant: "nope", days: 3 })).status,
+        400,
+    );
+    const granted = await call("owner", "projects/my-app/debug", {
+        grant: `https://example.test/s/${String(second.coordinator)}`,
+        days: 7,
+    });
+
+    assert.equal(granted.status, 200);
+    assert.equal(granted.data.project, "my-app-2");
+
+    await say(app, reader, "DEBUG_READ");
+    const read = (await modelTexts(app, reader)).join("\n");
+
+    assert.match(read, /The chat of my-app \(read-only debug access\)/);
+    assert.match(read, /resumed/);
+
+    assert.equal(
+        (await call("owner", "projects/my-app/debug", { revoke: "my-app-2" })).status,
+        200,
+    );
+    await say(app, reader, "DEBUG_READ");
+    assert.match((await modelTexts(app, reader)).join("\n"), /gives this one no debug access now/);
+});
+
+test("project settings, General: a project is archived, then deleted with its sessions; its folder moves aside", async () => {
+    const id = "my-app-2";
+    const listed = (await call("owner", "projects")).data.projects as {
+        id: string;
+        coordinator: number;
+    }[];
+    const record = listed.find((each) => each.id === id)!;
+
+    assert.equal((await call("owner", `projects/${id}/state`, { archived: true })).status, 200);
+    assert.equal(
+        ((await call("owner", "projects")).data.projects as { id: string; status: string }[]).find(
+            (each) => each.id === id,
+        )?.status,
+        "archived",
+    );
+
+    // Its sessions must be archived first.
+    assert.equal((await call("owner", `projects/${id}/delete`, {})).status, 409);
+    await app.commands.updateSession(record.coordinator as never, owner(app), { archived: true });
+
+    const deleted = await call("owner", `projects/${id}/delete`, {});
+
+    assert.equal(deleted.status, 200);
+    assert.equal(existsSync(join(pip, "projects", id)), false);
+    assert.ok(existsSync(deleted.data.folder as string));
+    assert.ok(
+        !((await call("owner", "projects")).data.projects as { id: string }[]).some(
+            (each) => each.id === id,
+        ),
+    );
 });
