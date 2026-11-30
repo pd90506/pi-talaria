@@ -1073,19 +1073,33 @@ test("a coordinator has no connectors: threads do, and its note names them", asy
     const made = await call("owner", "projects", { name: "Connectors", folders: [work] });
     const lead = made.data.coordinator as unknown as ConversationId;
 
-    mkdirSync(join(root, "data", "extensions"), { recursive: true });
+    // The built-in MCP module, with a server it cannot reach: it offers the tools of the list it saved last.
+    const url = "http://127.0.0.1:9/mcp";
+
+    mkdirSync(join(app.dataDir, "x.mcp"), { recursive: true });
     writeFileSync(
-        join(root, "data", "extensions", "mcp.ts"),
-        `/** MCP: for tests. */
-export default () => ({ name: "mcp", tools: [{
-    name: "mcp__demo__lookup",
-    description: "Demo lookup.",
-    parameters: { type: "object", properties: {} },
-    execute: async () => ({ output: [{ type: "text", text: "found" }] }),
-}], sections: [{ key: "mcp_servers", render: () => "Tools named mcp__demo come from demo." }] });
-`,
+        join(app.dataDir, "x.mcp", "tools-demo.json"),
+        JSON.stringify({
+            url,
+            tools: [
+                { name: "lookup", description: "Demo lookup.", inputSchema: { type: "object" } },
+            ],
+        }),
     );
-    await app.setExtensionEnabled(owner(app), "mcp.ts", true);
+    await app.setExtensionSettings(owner(app), "mcp", {
+        servers: JSON.stringify({ mcpServers: { demo: { url, exposure: "direct" } } }),
+    });
+    await until(
+        async () =>
+            app.loader
+                .list()
+                .some(
+                    (each) =>
+                        each.file === "mcp.ts" &&
+                        each.extensions.some((one) => one.tools.includes("mcp__demo__lookup")),
+                ),
+        "the demo server's tools",
+    );
 
     try {
         await app.commands.configure(lead, owner(app), {
@@ -1118,13 +1132,15 @@ export default () => ({ name: "mcp", tools: [{
             /mcp__demo__lookup|Tools named mcp__demo/,
         );
         assert.ok(threadRequests.some((each) => each.includes("mcp__demo__lookup")));
-        assert.ok(threadRequests.some((each) => each.includes("Tools named mcp__demo")));
+        assert.ok(
+            threadRequests.some((each) => each.includes("Tools named mcp__<server>__<tool>")),
+        );
         const notes = (await modelTexts(app, lead)).filter((each) =>
             each.includes("Note from extension talaria-project:"),
         );
 
         assert.match(notes[0]!, /Connectors threads can use: demo\. You have none here/);
     } finally {
-        await app.setExtensionEnabled(owner(app), "mcp.ts", false);
+        await app.setExtensionSettings(owner(app), "mcp", { servers: "" });
     }
 });
