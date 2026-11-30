@@ -56,6 +56,10 @@ const DEFERRED: Record<string, { use: string; section?: string; note?: string; g
         section: "subagents",
         guide: "subagents",
     },
+    explore: {
+        use: "ask a read-only helper about the code",
+        section: "subagents",
+    },
 };
 
 type Guide = { guide?: (model: Agent["model"]) => Promise<string> };

@@ -957,3 +957,77 @@ test(
         }
     },
 );
+
+test(
+    "Project settings: a model list has a search box on top, and Enter picks what it found",
+    real,
+    async () => {
+        const coordinator = app
+            .sessions()
+            .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"))!;
+
+        await page.setViewport({ width: 1280, height: 900, scale: 1, mobile: false });
+
+        try {
+            await page.navigate(`${base}/s/${coordinator.id}`);
+            await until(() => has('button[title="Project settings"]'), "the settings button");
+            await inPage(
+                `document.querySelector('button[title="Project settings"]').click(); return "null"`,
+            );
+            await until(() => has(".talaria-ps-select-button"), "the model rows");
+            assert.equal(
+                await inPage<number>(
+                    `return JSON.stringify(document.querySelectorAll(".talaria-ps-select-button").length)`,
+                ),
+                4,
+                "coordinator, threads, subagents, and explore",
+            );
+            await inPage(
+                `document.querySelector('[aria-label="Coordinator model"]').click(); return "null"`,
+            );
+            await until(() => has(".talaria-ps-select-pop .search input"), "the search box");
+            await until(
+                () =>
+                    inPage<boolean>(
+                        `return JSON.stringify(document.activeElement === document.querySelector(".talaria-ps-select-pop input"))`,
+                    ),
+                "the search box to take the focus",
+            );
+            await inPage(`
+            const input = document.querySelector(".talaria-ps-select-pop input");
+            input.value = "faux-2";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return "null";
+        `);
+            await until(
+                async () =>
+                    (
+                        await inPage<string[]>(
+                            `return JSON.stringify([...document.querySelectorAll(".talaria-ps-option")].map((each) => each.textContent.trim()))`,
+                        )
+                    ).join() === "faux-2",
+                "only the model it finds",
+            );
+            await shoot("model-search");
+            await inPage(`
+            document.querySelector(".talaria-ps-select-pop input").dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+            );
+            return "null";
+        `);
+            await until(async () => !(await has(".talaria-ps-select-pop")), "the list to close");
+            await until(() => {
+                const json = JSON.parse(
+                    readFileSync(
+                        join(root, "pip", "projects", "phone-app", "project.json"),
+                        "utf8",
+                    ),
+                ) as { models?: { coordinator?: { model?: string } } };
+
+                return json.models?.coordinator?.model === "faux/faux-2";
+            }, "the coordinator's model to be saved");
+        } finally {
+            await page.setViewport(PHONE);
+        }
+    },
+);

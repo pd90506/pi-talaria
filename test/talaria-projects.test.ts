@@ -3,6 +3,7 @@
 // gets each thread's report by itself.
 import {
     cleanUp,
+    context,
     lastText,
     modelTexts,
     newSession,
@@ -24,6 +25,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
 import { connectorNames, threadState } from "../src/server/extensions/talaria-projects.ts";
 import { sessionMessages } from "../src/server/session-messages.ts";
+import { SubagentsDoc } from "../src/server/docs.ts";
 
 const pip = join(root, "pip");
 
@@ -241,6 +243,14 @@ before(async () => {
 
         if (role === "user" && text.includes("DEBUG_READ")) {
             return call("project_thread", { action: "debug", project: "my-app", to: "chat" });
+        }
+
+        if (role === "user" && text.includes("EXPLORE_IT")) {
+            return call("explore", { question: "Where is the parser?" });
+        }
+
+        if (role === "user" && text.includes("SPAWN_HELPER")) {
+            return call("subagent", { action: "spawn", name: "helper", message: "Look." });
         }
 
         if (role === "user" && text.includes("SEND_QUIET")) {
@@ -512,6 +522,60 @@ test("a quiet end: a thread's sends the coordinator no report, and the coordinat
 
     assert.ok(texts.some((text) => text.includes("Ended quietly: no reply to the person.")));
     assert.ok(!texts.some((text) => /tool said: Ended quietly/.test(text)));
+});
+
+test("a thread's subagents start on the project's model for subagents, which needs no list", async () => {
+    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const set = await call("owner", "projects/my-app/models", {
+        subagents: { model: "faux/faux-2", thinking: "off" },
+    });
+
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    await say(app, thread.id as never, "SPAWN_HELPER");
+
+    let child: ConversationId | undefined;
+
+    await until(async () => {
+        child = (await app.harness.snapshot(SubagentsDoc, thread.id as never, context))?.agents
+            .helper?.conversationId;
+
+        return child !== undefined;
+    }, "the helper");
+    const agent = await app.agentState(child!);
+
+    assert.equal(agent?.model?.modelId, "faux-2");
+    assert.equal(agent?.thinkingLevel, "off");
+    await until(() => !app.isBusy(thread.id as never) && !app.isBusy(child!), "the work to end");
+
+    // explore has its own: one set for it wins over the subagents' one.
+    assert.equal(
+        (
+            await call("owner", "projects/my-app/models", {
+                subagents: { model: "faux/faux-2" },
+                explore: { model: "faux/faux-native" },
+            })
+        ).status,
+        200,
+    );
+    await say(app, thread.id as never, "EXPLORE_IT");
+
+    let explorer: ConversationId | undefined;
+
+    await until(async () => {
+        const agents =
+            (await app.harness.snapshot(SubagentsDoc, thread.id as never, context))?.agents ?? {};
+
+        explorer = Object.entries(agents).find(([name]) => name.startsWith("explore-"))?.[1]
+            .conversationId;
+
+        return explorer !== undefined;
+    }, "the explorer");
+    assert.equal((await app.agentState(explorer!))?.model?.modelId, "faux-native");
+    await until(
+        () => !app.isBusy(thread.id as never) && !app.isBusy(explorer!),
+        "the search to end",
+    );
+    assert.equal((await call("owner", "projects/my-app/models", {})).status, 200);
 });
 
 test("a thread outside the project's folders is refused, and a session outside a project has no threads", async () => {

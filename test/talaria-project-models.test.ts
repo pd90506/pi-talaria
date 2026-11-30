@@ -15,8 +15,15 @@ test("project.json keeps only good model entries", () => {
         parseProjectModels({
             coordinator: { model: "p/a", thinking: "medium" },
             threads: { model: "p/b", thinking: "loud" },
+            subagents: { model: "p/c", thinking: "low" },
+            explore: { model: "p/d" },
         }),
-        { coordinator: { model: "p/a", thinking: "medium" }, threads: { model: "p/b" } },
+        {
+            coordinator: { model: "p/a", thinking: "medium" },
+            threads: { model: "p/b" },
+            subagents: { model: "p/c", thinking: "low" },
+            explore: { model: "p/d" },
+        },
     );
 });
 
@@ -28,6 +35,9 @@ test("the form sends known models and levels they have", () => {
         checkProjectModels({ threads: { model: "p/a", thinking: "medium" } }, levelsOf),
         { threads: { model: "p/a", thinking: "medium" } },
     );
+    assert.deepEqual(checkProjectModels({ subagents: { model: "p/a" } }, levelsOf), {
+        subagents: { model: "p/a" },
+    });
     assert.throws(() => checkProjectModels({ threads: { model: "p/x" } }, levelsOf), /not known/);
     assert.throws(
         () => checkProjectModels({ threads: { model: "p/a", thinking: "max" } }, levelsOf),

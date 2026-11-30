@@ -439,6 +439,11 @@ export const CodemodeStoreDoc = defineDoc<{ values: Record<string, JsonValue> }>
 export const SubagentsDoc = defineDoc<{
     agents: Record<string, SubagentRecord>;
     reporters: Record<string, TaskId>;
+    /**
+     * Reports a call with `wait` takes as its result, by reporter task id, until that call reads them. A reporter whose
+     * call has ended (stopped, or cut off by a restart) sends its report as any other.
+     */
+    waited?: Record<string, string>;
     /** Reports not yet sent to the parent. */
     outbox?: PendingReport[];
     /** The task sending them, while there is one. */

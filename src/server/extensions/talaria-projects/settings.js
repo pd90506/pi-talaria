@@ -225,6 +225,158 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
         </div>`;
     }
 
+    /** Whether a model is one a search finds: each word in its provider/id or name. */
+    const findsModel = (model, query) => {
+        const haystack = `${model.spec} ${model.name}`.toLowerCase();
+
+        return query
+            .trim()
+            .toLowerCase()
+            .split(/\s+/)
+            .every((word) => haystack.includes(word));
+    };
+
+    /**
+     * A model list that opens under its button with a search box on top, as the model picker over the message box has:
+     * typing narrows it, arrows and Enter pick, Esc or a click outside closes it.
+     */
+    function ModelSelect({ role, choice, models, providers, known, unset, change }) {
+        const [open, setOpen] = useState(false);
+        const [query, setQuery] = useState("");
+        const [active, setActive] = useState(0);
+        const box = useRef(null);
+        const list = useRef(null);
+        const current = models.find((each) => each.spec === choice?.model);
+        const label = choice === null ? unset : (current?.name ?? choice.model);
+        // What the list offers now, in order: "unset" first while there is no search, then each provider's matches.
+        const groups = [...providers]
+            .map(([provider, each]) => [provider, each.filter((model) => findsModel(model, query))])
+            .filter(([, each]) => each.length > 0);
+        const options = [
+            ...(query.trim() === "" ? [{ spec: "", name: unset }] : []),
+            ...(!known && query.trim() === "" ? [{ spec: choice.model, name: choice.model }] : []),
+            ...groups.flatMap(([, each]) => each),
+        ];
+        const at = Math.max(0, Math.min(active, options.length - 1));
+
+        useEffect(() => {
+            if (!open) {
+                return undefined;
+            }
+
+            const away = (event) => {
+                if (!box.current?.contains(event.target)) {
+                    setOpen(false);
+                }
+            };
+
+            document.addEventListener("pointerdown", away, true);
+
+            return () => document.removeEventListener("pointerdown", away, true);
+        }, [open]);
+
+        useEffect(() => {
+            list.current
+                ?.querySelector(`[data-index="${String(at)}"]`)
+                ?.scrollIntoView({ block: "nearest" });
+        }, [at, open]);
+
+        const pick = (spec) => {
+            setOpen(false);
+            setQuery("");
+
+            if (spec !== (choice?.model ?? "")) {
+                change(spec === "" ? null : { model: spec });
+            }
+        };
+
+        const keys = (event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setActive(
+                    (at + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
+                        Math.max(1, options.length),
+                );
+            } else if (event.key === "Enter") {
+                event.preventDefault();
+
+                if (options[at] !== undefined) {
+                    pick(options[at].spec);
+                }
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setOpen(false);
+            }
+        };
+
+        const option = (model) => {
+            const index = options.indexOf(model);
+            const on = (choice?.model ?? "") === model.spec;
+
+            return html`<button
+                key=${model.spec || "unset"}
+                type="button"
+                role="option"
+                aria-selected=${on}
+                data-index=${index}
+                class=${`talaria-ps-option${index === at ? " active" : ""}${on ? " on" : ""}`}
+                onPointerMove=${() => setActive(index)}
+                onClick=${() => pick(model.spec)}
+            >
+                ${model.name}
+            </button>`;
+        };
+
+        return html`<div class="talaria-ps-select" ref=${box}>
+            <button
+                type="button"
+                class="talaria-ps-select-button"
+                aria-label=${`${role} model`}
+                aria-haspopup="listbox"
+                aria-expanded=${open}
+                onClick=${() => {
+                    setActive(0);
+                    setOpen(!open);
+                }}
+            >
+                <span>${label}</span>
+                <${Icon} path="M6 9l6 6 6-6" size=${14} />
+            </button>
+            ${
+                open &&
+                html`<div class="talaria-ps-select-pop">
+                    <label class="search">
+                        <${Icon} name="search" size=${15} />
+                        <input
+                            placeholder="Find a model"
+                            aria-label=${`Find a model for ${role}`}
+                            value=${query}
+                            onInput=${(event) => {
+                                setQuery(event.currentTarget.value);
+                                setActive(0);
+                            }}
+                            onKeyDown=${keys}
+                            ref=${(input) => input?.focus()}
+                        />
+                    </label>
+                    <div class="talaria-ps-select-list" role="listbox" ref=${list}>
+                        ${options.length === 0 && html`<p class="muted small">No model matches.</p>`}
+                        ${query.trim() === "" && option(options[0])}
+                        ${!known && query.trim() === "" && option(options[1])}
+                        ${groups.map(
+                            ([provider, each]) =>
+                                html`<div key=${provider} role="group" aria-label=${provider}>
+                                    <div class="talaria-ps-select-group">${provider}</div>
+                                    ${each.map((model) => option(model))}
+                                </div>`,
+                        )}
+                    </div>
+                </div>`
+            }
+        </div>`;
+    }
+
     /** One model choice: a model, and its thinking level, saved as they change. */
     function ModelPicker({ role, choice, models, unset, change }) {
         const providers = new Map();
@@ -242,30 +394,15 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                 : (models.find((each) => each.spec === choice.model)?.levels ?? []);
 
         return html`<div class="talaria-ps-model">
-            <select
-                aria-label=${`${role} model`}
-                value=${choice?.model ?? ""}
-                onChange=${(event) =>
-                    change(
-                        event.currentTarget.value === ""
-                            ? null
-                            : { model: event.currentTarget.value },
-                    )}
-            >
-                <option value="">${unset}</option>
-                ${!known && html`<option value=${choice.model}>${choice.model}</option>`}
-                ${[...providers].map(
-                    ([provider, list]) =>
-                        html`<optgroup key=${provider} label=${provider}>
-                            ${list.map(
-                                (each) =>
-                                    html`<option key=${each.spec} value=${each.spec}>
-                                        ${each.name}
-                                    </option>`,
-                            )}
-                        </optgroup>`,
-                )}
-            </select>
+            <${ModelSelect}
+                role=${role}
+                choice=${choice}
+                models=${models}
+                providers=${providers}
+                known=${known}
+                unset=${unset}
+                change=${change}
+            />
             <select
                 aria-label=${`${role} thinking`}
                 disabled=${choice === null || levels.length === 0}
@@ -311,6 +448,8 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
             const draft = {
                 coordinator: project.models?.coordinator ?? null,
                 threads: project.models?.threads ?? null,
+                subagents: project.models?.subagents ?? null,
+                explore: project.models?.explore ?? null,
                 [role]: clean,
             };
 
@@ -439,6 +578,30 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                                   models=${models}
                                   unset="Same as the coordinator"
                                   change=${(next) => changeModel("threads", next)}
+                              />
+                          <//>
+                          <${Row}
+                              title="Subagents"
+                              detail="Helpers that threads start for review, planning, or other work run on it unless a thread picks another."
+                          >
+                              <${ModelPicker}
+                                  role="Subagents"
+                                  choice=${project.models?.subagents ?? null}
+                                  models=${models}
+                                  unset="Same as their thread"
+                                  change=${(next) => changeModel("subagents", next)}
+                              />
+                          <//>
+                          <${Row}
+                              title="Explore"
+                              detail="Read-only search helpers (explore). A fast model suits them."
+                          >
+                              <${ModelPicker}
+                                  role="Explore"
+                                  choice=${project.models?.explore ?? null}
+                                  models=${models}
+                                  unset="Same as subagents"
+                                  change=${(next) => changeModel("explore", next)}
                               />
                           <//>
                       </div>`

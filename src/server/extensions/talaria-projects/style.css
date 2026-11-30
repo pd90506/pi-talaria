@@ -1295,13 +1295,106 @@
 /* A model and its thinking level side by side, as one control. */
 .talaria-ps-model {
     display: flex;
+    flex: 0 1 380px;
     gap: 6px;
-    width: min(380px, 100%);
+    width: 380px;
+    max-width: 100%;
 }
 
-.talaria-ps-model select:first-child {
+.talaria-ps-model > .talaria-ps-select {
     flex: 1;
     min-width: 0;
+}
+
+/* A model list with a search box on top: a button like a select, and a menu under it. */
+.talaria-ps-select {
+    position: relative;
+}
+
+.talaria-ps-select-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px 0 12px;
+    border: 1px solid var(--hair);
+    border-radius: 8px;
+    background: var(--raised);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.talaria-ps-select-button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-ps-select-button[aria-expanded="true"] {
+    border-color: var(--accent);
+}
+
+.talaria-ps-select-pop {
+    position: absolute;
+    z-index: 6;
+    top: calc(100% + 4px);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: max(100%, 280px);
+    padding: 8px;
+    border: 1px solid var(--hair);
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.16));
+}
+
+.talaria-ps-select-pop > .search {
+    margin: 0;
+}
+
+.talaria-ps-select-list {
+    display: flex;
+    flex-direction: column;
+    max-height: min(320px, 45vh);
+    overflow-y: auto;
+}
+
+.talaria-ps-select-list > p {
+    margin: 8px;
+}
+
+.talaria-ps-select-group {
+    padding: 8px 8px 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.talaria-ps-option {
+    display: block;
+    width: 100%;
+    padding: 7px 8px;
+    border-radius: 6px;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.talaria-ps-option.active {
+    background: var(--hover);
+}
+
+.talaria-ps-option.on {
+    font-weight: 600;
 }
 
 .talaria-ps-model select:last-child {
