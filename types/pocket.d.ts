@@ -3404,7 +3404,7 @@ export interface Pocket {
      */
     openSheet(id: string, props?: object): void;
     /**
-     * Opens the app's Extensions sheet, for the owner: where modules are turned on and off, and their settings set.
+     * Opens Settings → Extensions, for the owner: where modules are turned on and off, and their settings set.
      * @since 0.31.0
      * @experimental
      */

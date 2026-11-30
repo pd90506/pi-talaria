@@ -722,7 +722,7 @@ openExtensions(): void;
 
 Since 0.31.0 · Experimental
 
-Opens the app's Extensions sheet, where the owner turns modules on and off and sets their settings. It does nothing in another person's tab. Check `typeof pocket.openExtensions === "function"` on older apps.
+Opens Settings → Extensions, where the owner turns modules on and off and sets their settings. It does nothing in another person's tab. Check `typeof pocket.openExtensions === "function"` on older apps.
 
 ### `closeSheet`
 
