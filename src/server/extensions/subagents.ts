@@ -1691,6 +1691,18 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
             }
 
             const parent = await api.agent(context);
+            // The model the owner chose for this session's subagents (a project's setting), used when Pi names none. The
+            // owner chose it, so it need not be on the list.
+            const preset = (
+                web?.use("talaria-projects") as
+                    | {
+                          subagentModel?: (
+                              session: number,
+                          ) => { model: string; thinking?: string } | undefined;
+                      }
+                    | undefined
+            )?.subagentModel?.(Number(api.conversationId));
+            const presetRef = preset === undefined ? undefined : refOf(preset.model);
 
             // Work goes to a subagent only on a model the owner's list holds, or, with no list, this session's own: one
             // on a model the owner no longer allows (or that a person set there) gets none.
@@ -1709,6 +1721,7 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
 
                 if (
                     runs !== undefined &&
+                    !same(runs, presetRef) &&
                     (listed.length === 0
                         ? !same(runs, parent.model)
                         : !listed.includes(keyOf(runs)))
@@ -1732,10 +1745,29 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
             }
 
             // Resolve spawn options before the commit, so a refused model fails without side effects.
-            const model =
-                action === "spawn"
-                    ? await chosenModel(host, (args as { model?: unknown }).model, parent.model)
-                    : undefined;
+            const given = (args as { model?: unknown }).model;
+            const usePreset =
+                action === "spawn" &&
+                presetRef !== undefined &&
+                (given === undefined || (typeof given === "string" && given.trim() === ""));
+
+            if (usePreset && !same(presetRef, parent.model)) {
+                const problem = await problemOf(host, presetRef!, true);
+
+                if (problem !== undefined) {
+                    throw new Error(
+                        `The project's model for subagents, ${keyOf(presetRef!)}, cannot be used now: ${problem}. Stop and tell the user; do not use another model instead.`,
+                    );
+                }
+            }
+
+            const model = usePreset
+                ? same(presetRef, parent.model)
+                    ? undefined
+                    : presetRef
+                : action === "spawn"
+                  ? await chosenModel(host, given, parent.model)
+                  : undefined;
             // Tools that wait for a search (`tool-search.ts`) can be asked for too: the subagent is offered them. So can
             // tools that only scripts call (codemode's Only mode): the subagent gets codemode with them.
             const parentTools =
@@ -1802,7 +1834,8 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
             // Every tool given that waits for a search, also one this session loaded: the subagent has no search.
             const waiting = (tools ?? []).filter((tool) => tool.deferred === true);
             // The levels are a list, not a tuple, so the schema gives no type; the schema itself checks the value.
-            const asked = args.thinking as ModelThinkingLevel | undefined;
+            const asked = (args.thinking ?? (usePreset ? preset?.thinking : undefined)) as
+                ModelThinkingLevel | undefined;
             const wanted = asked ?? parent.thinkingLevel ?? "off";
             const notes: string[] = [];
             let thinking: ModelThinkingLevel | undefined;

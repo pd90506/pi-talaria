@@ -1,10 +1,17 @@
-/** A project's model settings in `project.json`: the coordinator's model and level, and the default for its threads. */
+/**
+ * A project's model settings in `project.json`: the coordinator's model and level, the default for its threads, and the
+ * default for the subagents its threads start.
+ */
 
 /** One choice: `provider/modelId`, and a thinking level (left out: the model's remembered or the session's). */
 export type ModelChoice = { model: string; thinking?: string };
 
 /** What `models` in `project.json` holds. */
-export type ProjectModels = { coordinator?: ModelChoice; threads?: ModelChoice };
+export type ProjectModels = {
+    coordinator?: ModelChoice;
+    threads?: ModelChoice;
+    subagents?: ModelChoice;
+};
 
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -32,10 +39,11 @@ export function parseProjectModels(value: unknown): ProjectModels | undefined {
         return undefined;
     }
 
-    const { coordinator, threads } = value as Record<string, unknown>;
+    const { coordinator, threads, subagents } = value as Record<string, unknown>;
     const parsed: ProjectModels = {
         ...(choiceOf(coordinator) === undefined ? {} : { coordinator: choiceOf(coordinator)! }),
         ...(choiceOf(threads) === undefined ? {} : { threads: choiceOf(threads)! }),
+        ...(choiceOf(subagents) === undefined ? {} : { subagents: choiceOf(subagents)! }),
     };
 
     return Object.keys(parsed).length === 0 ? undefined : parsed;
@@ -54,7 +62,7 @@ export function checkProjectModels(
 ): ProjectModels {
     const out: ProjectModels = {};
 
-    for (const role of ["coordinator", "threads"] as const) {
+    for (const role of ["coordinator", "threads", "subagents"] as const) {
         const given = body[role];
 
         if (given === undefined || given === null) {

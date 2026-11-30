@@ -311,6 +311,7 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
             const draft = {
                 coordinator: project.models?.coordinator ?? null,
                 threads: project.models?.threads ?? null,
+                subagents: project.models?.subagents ?? null,
                 [role]: clean,
             };
 
@@ -439,6 +440,18 @@ export function createProjectSettings(pocket, { useProjects, useShown, refresh, 
                                   models=${models}
                                   unset="Same as the coordinator"
                                   change=${(next) => changeModel("threads", next)}
+                              />
+                          <//>
+                          <${Row}
+                              title="Subagents"
+                              detail="Helpers that threads start (subagent, explore) run on it unless a thread picks another."
+                          >
+                              <${ModelPicker}
+                                  role="Subagents"
+                                  choice=${project.models?.subagents ?? null}
+                                  models=${models}
+                                  unset="Same as their thread"
+                                  change=${(next) => changeModel("subagents", next)}
                               />
                           <//>
                       </div>`
