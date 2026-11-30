@@ -1829,6 +1829,13 @@ export interface Web {
      * @experimental
      */
     onSettings(listener: () => void): () => void;
+    /**
+     * Loads the module again, soon after the call that asks returns: for a module whose tools come from somewhere that
+     * changed (a server's tool list, a sign-in). Asking while it loads, or again before the new version runs, does nothing.
+     * @since 0.31.0
+     * @experimental
+     */
+    reload(): void;
 }
 
 // ─── Commands ────────────────────────────────────────────────────────────────
@@ -1969,6 +1976,12 @@ export type RailSpec = Action & {
      * @since 0.14.0
      */
     badge?: number | string | null | false;
+    /**
+     * With `true`, the place shows after the app's own places (Artifacts, Scheduled), not after New session and Search.
+     * @since 0.31.0
+     * @experimental
+     */
+    last?: boolean;
 };
 
 /**
@@ -3399,6 +3412,12 @@ export interface Pocket {
      * @since 0.14.0
      */
     openSheet(id: string, props?: object): void;
+    /**
+     * Opens Settings → Extensions, for the owner: where modules are turned on and off, and their settings set.
+     * @since 0.31.0
+     * @experimental
+     */
+    openExtensions(): void;
     /**
      * Closes the module's sheet that shows.
      * @since 0.14.0
