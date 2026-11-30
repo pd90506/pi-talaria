@@ -567,6 +567,8 @@ export class PocketApp {
         });
         this.browsers = new Browsers({
             dataDir: options.dataDir,
+            // One profile for every session: a site signed in to stays signed in.
+            shared: true,
             ...(options.browser === undefined ? {} : { executable: options.browser }),
             log: (line) => this.#log(line),
             load: async (id) =>

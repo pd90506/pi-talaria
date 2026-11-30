@@ -400,7 +400,7 @@ test(
         await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
         const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
         const dataDir = mkdtempSync(join(root, "signed-in-"));
-        const options = { dataDir, load: async () => undefined, save: () => {} };
+        const options = { dataDir, shared: true, load: async () => undefined, save: () => {} };
 
         const who = async (page: Awaited<ReturnType<Browsers["open"]>>) => {
             await page.navigate(`${at}/who`);
@@ -436,7 +436,7 @@ test(
             }
 
             // A conversation's own context forgets it all.
-            const isolated = new Browsers({ ...options, isolated: true });
+            const isolated = new Browsers({ ...options, shared: false });
 
             try {
                 assert.match(await who(await isolated.open(4, { restore: false })), /nobody/);

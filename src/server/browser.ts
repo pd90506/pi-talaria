@@ -8,8 +8,8 @@
  * Every conversation's page lives in the browser's own profile on disk, as tabs of one person's browser do: a site
  * signed in to once (by a person in the panel, or by Pi) stays signed in for every conversation and across restarts.
  * Its cookies are also copied to `cookies.json` each minute and put back when it starts, so neither a restart that
- * stops it before it wrote them nor cookies that end with the browser (no expiry) sign anyone out. `isolated`
- * gives each conversation a context of its own instead, forgotten when its page closes. Pages are memory only: a
+ * stops it before it wrote them nor cookies that end with the browser (no expiry) sign anyone out. Without `shared`
+ * (tests) each conversation gets a context of its own instead, forgotten when its page closes. Pages are memory only: a
  * restart closes them, and each conversation's last address and size come back from its saved state when its page is
  * next opened.
  */
@@ -44,8 +44,12 @@ export interface BrowsersOptions {
     log?(line: string): void;
     /** A page nobody used or watched for this long closes. */
     idleMs?: number;
-    /** Each conversation gets a browser context of its own, forgotten when its page closes, instead of the shared profile. */
-    isolated?: boolean;
+    /**
+     * Every conversation's page is a tab of the profile on disk, so sign-ins last and are shared (the app's browser).
+     * Without it each gets a browser context of its own, forgotten when its page closes: tests that sign different people
+     * in at once.
+     */
+    shared?: boolean;
 }
 
 /** A cookie as `Storage.getCookies` gives it; `Storage.setCookies` takes the fields it names. */
@@ -305,7 +309,7 @@ export class Browsers {
 
         const chromium = await this.#browser();
         const connection = chromium.connection;
-        const isolated = this.#options.isolated === true;
+        const isolated = this.#options.shared !== true;
         const browserContextId: string | undefined = isolated
             ? (await connection.send("Target.createBrowserContext", { disposeOnDetach: false }))
                   .browserContextId
@@ -429,7 +433,7 @@ export class Browsers {
      * an expiry (a site signed in to without "remember me") when it stops.
      */
     async #restoreCookies(chromium: Chromium): Promise<void> {
-        if (this.#options.isolated === true || !existsSync(this.#cookieFile)) {
+        if (this.#options.shared !== true || !existsSync(this.#cookieFile)) {
             return;
         }
 
@@ -461,7 +465,7 @@ export class Browsers {
     /** Keep a copy of the shared profile's cookies. */
     async #saveCookies(): Promise<void> {
         const chromium =
-            this.#options.isolated === true
+            this.#options.shared !== true
                 ? undefined
                 : await this.#chromium?.catch(() => undefined);
 
