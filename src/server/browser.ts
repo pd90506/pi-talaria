@@ -5,14 +5,20 @@
  * in their own browser: it does not share their app tab or its cookies, and pages only this machine can reach (a dev
  * server on localhost) work from a phone too.
  *
- * Each conversation's page lives in a browser context of its own: cookies and storage are not shared between
- * conversations. Pages are memory only: a restart closes them, and each conversation's last address and size come back
- * from its saved state when its page is next opened.
+ * Every conversation's page lives in the browser's own profile on disk, as tabs of one person's browser do: a site
+ * signed in to once (by a person in the panel, or by Pi) stays signed in for every conversation and across restarts.
+ * Its cookies are also copied to `cookies.json` each minute and put back when it starts, so neither a restart that
+ * stops it before it wrote them nor cookies that end with the browser (no expiry) sign anyone out. `isolated`
+ * gives each conversation a context of its own instead, forgotten when its page closes. Pages are memory only: a
+ * restart closes them, and each conversation's last address and size come back from its saved state when its page is
+ * next opened.
  */
 import { BrowserError, Chromium } from "./browser/cdp.ts";
 import { findBrowser, profileFolder } from "./browser/discovery.ts";
 import { BrowserPage, type BrowserState, type Saved, wait } from "./browser/page.ts";
 import { type Viewport, VIEWPORTS, viewportFrom } from "./browser/viewport.ts";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe } from "./errors.ts";
 
 export type OpenOptions = {
@@ -38,7 +44,29 @@ export interface BrowsersOptions {
     log?(line: string): void;
     /** A page nobody used or watched for this long closes. */
     idleMs?: number;
+    /** Each conversation gets a browser context of its own, forgotten when its page closes, instead of the shared profile. */
+    isolated?: boolean;
 }
+
+/** A cookie as `Storage.getCookies` gives it; `Storage.setCookies` takes the fields it names. */
+type Cookie = Record<string, unknown> & { name: string; session?: boolean };
+
+/** The fields of a cookie that `Storage.setCookies` takes back. */
+const COOKIE_FIELDS = [
+    "name",
+    "value",
+    "expires",
+    "domain",
+    "path",
+    "secure",
+    "httpOnly",
+    "sameSite",
+    "priority",
+    "sameParty",
+    "sourceScheme",
+    "sourcePort",
+    "partitionKey",
+] as const;
 
 /**
  * The browser and every conversation's page. The browser starts with the first page and stops a while after the last
@@ -58,6 +86,8 @@ export class Browsers {
     #closing = false;
     /** Counts every closeAll: a page that began opening before one must not open after it. */
     #generation = 0;
+    /** The cookies last written, to write only when they change. */
+    #savedCookies = "";
 
     constructor(options: BrowsersOptions) {
         this.#options = options;
@@ -184,6 +214,7 @@ export class Browsers {
         }
 
         this.#options.log?.(`Browser started: ${executable}`);
+        await this.#restoreCookies(chromium);
 
         chromium.connection.onEvent = (method, params) => {
             if (!method.startsWith("Target.")) {
@@ -274,30 +305,44 @@ export class Browsers {
 
         const chromium = await this.#browser();
         const connection = chromium.connection;
-        const { browserContextId } = await connection.send("Target.createBrowserContext", {
-            disposeOnDetach: false,
-        });
+        const isolated = this.#options.isolated === true;
+        const browserContextId: string | undefined = isolated
+            ? (await connection.send("Target.createBrowserContext", { disposeOnDetach: false }))
+                  .browserContextId
+            : undefined;
         let page: BrowserPage | undefined;
+        let targetId: string | undefined;
 
         try {
             await connection
-                .send("Browser.setDownloadBehavior", { behavior: "deny", browserContextId })
+                .send("Browser.setDownloadBehavior", {
+                    behavior: "deny",
+                    ...(browserContextId === undefined ? {} : { browserContextId }),
+                })
                 .catch(() => {});
-            const { targetId } = await connection.send("Target.createTarget", {
+            // A window of its own: a page that shares a window is a background tab, which draws no frames.
+            ({ targetId } = await connection.send("Target.createTarget", {
                 url: "about:blank",
-                browserContextId,
-            });
+                ...(browserContextId === undefined ? { newWindow: true } : { browserContextId }),
+            }));
             const { sessionId } = await connection.send("Target.attachToTarget", {
                 targetId,
                 flatten: true,
             });
+            const context =
+                browserContextId ??
+                String(
+                    (await connection.send("Target.getTargetInfo", { targetId })).targetInfo
+                        ?.browserContextId ?? "",
+                );
 
             page = new BrowserPage({
                 conversationId,
                 connection,
                 session: sessionId,
-                target: targetId,
-                context: browserContextId,
+                target: targetId!,
+                context,
+                shared: !isolated,
                 userAgent: chromium.userAgent,
                 brand: { name: chromium.brand, version: chromium.version },
                 viewport: viewportFrom(saved?.viewport) ??
@@ -328,7 +373,12 @@ export class Browsers {
         } catch (error) {
             page?.close();
             void connection
-                .send("Target.disposeBrowserContext", { browserContextId })
+                .send(
+                    browserContextId === undefined
+                        ? "Target.closeTarget"
+                        : "Target.disposeBrowserContext",
+                    browserContextId === undefined ? { targetId } : { browserContextId },
+                )
                 .catch(() => {});
 
             throw error;
@@ -344,7 +394,7 @@ export class Browsers {
         }
     }
 
-    /** Forget a page and free its browser context, which holds its cookies and storage. */
+    /** Forget a page and close its tab, or free its own browser context with its cookies and storage. */
     async #discard(conversationId: number, page: BrowserPage): Promise<void> {
         if (this.#pages.get(conversationId) === page) {
             this.#pages.delete(conversationId);
@@ -360,8 +410,88 @@ export class Browsers {
         const chromium = await this.#chromium?.catch(() => undefined);
 
         await chromium?.connection
-            .send("Target.disposeBrowserContext", { browserContextId: page.contextId })
+            .send(
+                page.shared ? "Target.closeTarget" : "Target.disposeBrowserContext",
+                page.shared ? { targetId: page.targetId } : { browserContextId: page.contextId },
+            )
             .catch(() => {});
+    }
+
+    // ─── Signed-in sites ────────────────────────────────────────────────────
+
+    /** Where the shared profile's cookies wait while the browser is stopped. */
+    get #cookieFile(): string {
+        return join(this.#options.dataDir, "browser", "cookies.json");
+    }
+
+    /**
+     * Put back the cookies the last browser had: the browser writes its own only now and then, and forgets those without
+     * an expiry (a site signed in to without "remember me") when it stops.
+     */
+    async #restoreCookies(chromium: Chromium): Promise<void> {
+        if (this.#options.isolated === true || !existsSync(this.#cookieFile)) {
+            return;
+        }
+
+        try {
+            const text = readFileSync(this.#cookieFile, "utf8");
+            const now = Date.now() / 1000;
+            const cookies = (JSON.parse(text) as Cookie[])
+                .filter((cookie) => cookie.session === true || Number(cookie.expires) > now)
+                .map((cookie) =>
+                    Object.fromEntries(
+                        COOKIE_FIELDS.filter(
+                            (field) =>
+                                cookie[field] !== undefined &&
+                                !(field === "expires" && cookie.session === true),
+                        ).map((field) => [field, cookie[field]]),
+                    ),
+                );
+
+            if (cookies.length > 0) {
+                await chromium.connection.send("Storage.setCookies", { cookies });
+            }
+
+            this.#savedCookies = text;
+        } catch (error) {
+            this.#options.log?.(`Browser: cookies not restored: ${describe(error)}`);
+        }
+    }
+
+    /** Keep a copy of the shared profile's cookies. */
+    async #saveCookies(): Promise<void> {
+        const chromium =
+            this.#options.isolated === true
+                ? undefined
+                : await this.#chromium?.catch(() => undefined);
+
+        if (chromium === undefined || chromium.connection.closed) {
+            return;
+        }
+
+        try {
+            const { cookies } = await chromium.connection.send(
+                "Storage.getCookies",
+                {},
+                undefined,
+                5000,
+            );
+            const text = JSON.stringify(cookies ?? []);
+
+            if (text === this.#savedCookies) {
+                return;
+            }
+
+            const file = this.#cookieFile;
+
+            mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+            writeFileSync(`${file}.tmp`, text, { mode: 0o600 });
+            chmodSync(`${file}.tmp`, 0o600);
+            renameSync(`${file}.tmp`, file);
+            this.#savedCookies = text;
+        } catch (error) {
+            this.#options.log?.(`Browser: cookies not saved: ${describe(error)}`);
+        }
     }
 
     #reap(): void {
@@ -381,10 +511,13 @@ export class Browsers {
             Date.now() - this.#idleSince > 5 * 60_000
         ) {
             void this.#stopBrowser();
+        } else {
+            void this.#saveCookies();
         }
     }
 
     async #stopBrowser(): Promise<void> {
+        await this.#saveCookies();
         const pending = this.#chromium;
 
         this.#chromium = undefined;
@@ -392,6 +525,12 @@ export class Browsers {
 
         if (chromium === undefined) {
             return;
+        }
+
+        // Closed by its own command, the browser writes its profile (sign-ins, site storage) before it exits.
+        if (!chromium.connection.closed) {
+            await chromium.connection.send("Browser.close", {}, undefined, 2000).catch(() => {});
+            await Promise.race([chromium.exited, wait(3000)]);
         }
 
         chromium.kill();

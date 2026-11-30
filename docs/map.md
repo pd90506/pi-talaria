@@ -18,7 +18,7 @@ pi-talaria keeps upstream's default. An install can run with `--data ~/.pi-talar
 - `data-version.json`: the data version the folder is at, which the newest declared release that ran on it wrote (`src/server/data-version.ts`).
 - `dev/`: dev instances (`instances.json`, and for each `<id>/data` with its copy of the pip folder in `<id>/data/pip`, `server.log`, `pocket.sock`) (`src/server/dev-instances.ts`).
 - `launcher-running.json`: the launcher that runs, and its server's local address, for the desktop apps ([desktop-app.md](desktop-app.md)).
-- `uploads/<conversation>/`, `worktrees/` (sessions' git worktrees), `extensions/` (the owner's drop-ins), `browser/profile/` (the built-in browser's profile; each session's cookies live in memory only).
+- `uploads/<conversation>/`, `worktrees/` (sessions' git worktrees), `extensions/` (the owner's drop-ins), `browser/profile/` (the built-in browser's profile, shared by every session's page), `browser/cookies.json` (a copy of its cookies, put back when it starts).
 
 ## Server: `src/server/`
 

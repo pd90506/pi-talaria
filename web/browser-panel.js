@@ -15,7 +15,7 @@ import {
     setBrowserOpen,
     toggleBrowser,
 } from "./browser.js";
-import { api, attempt, canSteer, notify, panelsBeside, store } from "./store.js";
+import { actions, api, attempt, canSteer, notify, panelsBeside, store } from "./store.js";
 import { APPLE, html, Icon, Spinner } from "./ui.js";
 
 /** Sizes the size button steps through. Fit makes the page the panel's size, as a browser window is. */
@@ -471,6 +471,10 @@ function Screen({ frame, interactive, send }) {
  * while hidden: iOS opens the keyboard only for a field focused during the tap that shows it.
  */
 function TypeBar({ send, onClose, input, shown }) {
+    // A secret field: hidden as it is typed, and the phone's password manager (1Password, iCloud Keychain) offers to
+    // fill it, as it does for a password field of a site.
+    const [secret, setSecret] = useState(false);
+
     const submit = (event) => {
         event.preventDefault();
         const text = input.current.value;
@@ -487,12 +491,26 @@ function TypeBar({ send, onClose, input, shown }) {
         aria-hidden=${shown ? "false" : "true"}
         onSubmit=${submit}
     >
+        <button
+            type="button"
+            class=${`icon-button small ${secret ? "on" : ""}`}
+            aria-label=${secret ? "Typing a password: hidden" : "Type a password"}
+            aria-pressed=${secret ? "true" : "false"}
+            title="Password: hidden as you type, and your password manager can fill it"
+            onClick=${() => {
+                setSecret(!secret);
+                input.current?.focus();
+            }}
+        >
+            <${Icon} name="key" size=${14} />
+        </button>
         <input
             ref=${input}
+            type=${secret ? "password" : "text"}
             tabindex=${shown ? "0" : "-1"}
-            placeholder="Type into the page…"
+            placeholder=${secret ? "Password for the page…" : "Type into the page…"}
             autocapitalize="off"
-            autocomplete="off"
+            autocomplete=${secret ? "current-password" : "off"}
             autocorrect="off"
             spellcheck="false"
             enterkeyhint="send"
@@ -531,6 +549,49 @@ function TypeBar({ send, onClose, input, shown }) {
             <${Icon} name="close" size=${14} />
         </button>
     </form>`;
+}
+
+/**
+ * Pi handed the page over: what to do in it (sign in, pass a check), and the button that hands it back and tells Pi to
+ * go on. Signing in here stays: the browser keeps one profile for every session.
+ */
+function HandoffBar({ reason, steer, touch }) {
+    const [sending, setSending] = useState(false);
+
+    const handBack = async () => {
+        setSending(true);
+        const ok = await attempt(async () => {
+            await browserApi("handback", {});
+            // Pi ended its turn to wait for this: the message starts the next one (or follows a running one).
+            await actions.submit(`I'm done in the browser (${reason}). Go on.`, [], "followUp");
+
+            return true;
+        });
+
+        if (!ok) {
+            setSending(false);
+        }
+    };
+
+    return html`<div class="browser-handoff" role="status">
+        <${Icon} name="user" size=${16} />
+        <div class="browser-handoff-text">
+            <strong>Your turn</strong>
+            <span>${reason}</span>
+            ${
+                steer &&
+                html`<span class="muted small">
+                    ${touch ? "Tap the page to use it; the keyboard button types and pastes, the key button fills passwords." : "Click the page to use it. Paste works (Ctrl/⌘+V), from your password manager too."}
+                </span>`
+            }
+        </div>
+        ${
+            steer &&
+            html`<button class="button small" disabled=${sending} onClick=${handBack}>
+                Done, hand back to Pi
+            </button>`
+        }
+    </div>`;
 }
 
 /** The page's console: logs, errors, failed loads, and dialogs, with a line where each page began. */
@@ -992,6 +1053,11 @@ export function BrowserPanel({ leaving = false }) {
             }
         </header>
         <div class=${`browser-progress ${state?.loading ? "on" : ""}`}></div>
+        ${
+            open &&
+            state.handoff &&
+            html`<${HandoffBar} reason=${state.handoff} steer=${steer} touch=${touch} />`
+        }
         <div class="browser-stage" ref=${stageRef}>${stage}</div>
         ${
             steer &&

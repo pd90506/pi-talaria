@@ -1757,8 +1757,21 @@ const handlers = {
     pip: (pip) => setChanged({ ...pipLayout(pip), pip: kept(store.state.pip, pip) }),
     // PiP's conversation, while this tab's PiP panel is open.
     pipview: applyPipView,
-    browser: (data) =>
-        data.conversationId === store.state.conversationId && store.set({ browser: data }),
+    browser: (data) => {
+        if (data.conversationId !== store.state.conversationId) {
+            return;
+        }
+
+        // Pi handing the page over (to sign in, say) shows the panel: the person has something to do in it.
+        const handedOver = data.handoff && data.handoff !== store.state.browser?.handoff;
+
+        store.set({
+            browser: data,
+            ...(handedOver && !store.state.browserOpen
+                ? { browserOpen: true, drawer: false, filesOpen: false, extPanel: null }
+                : {}),
+        });
+    },
     // A session or subagent as its live row shows it (`on-screen.js`): kept after it scrolls away, as its last look.
     peek: (data) =>
         store.set((state) => ({ peeks: { ...state.peeks, [data.conversationId]: data } })),
