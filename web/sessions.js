@@ -2754,6 +2754,7 @@ function Nav() {
             onPointerDown=${() => !scheduled && prefetchRunning().catch(() => undefined)}
             onClick=${() => openBoard("running", "scheduled")}
         />
+        <${ExtensionNavRows} last=${true} />
         <${NavRow}
             name="running"
             icon="pulse"

@@ -626,6 +626,7 @@ export class PocketApp {
             warn: (message) => this.ownerNotice("warning", message),
             links: this.publicLinks,
             settings: (module) => this.config.extensionSettings(module),
+            reload: (file) => this.reloadExtension(file),
         });
         this.secrets = new CoreSecrets({
             hidden: this.hidden,

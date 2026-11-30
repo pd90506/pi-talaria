@@ -64,6 +64,8 @@ const ORDER = [
     "design.ts",
     "tool-search.ts",
     "talaria-projects.ts",
+    "mcp.ts",
+    "plugins.ts",
 ];
 
 /** The built-in modules' names (their files' without `.ts`): a drop-in with one of them is never loaded. */
@@ -97,6 +99,8 @@ const TITLES: Record<string, string> = {
     "design.ts": "Design",
     "tool-search.ts": "Tool search",
     "dev-instances.ts": "Dev instances",
+    "mcp.ts": "MCP connectors",
+    "plugins.ts": "Plugins",
 };
 
 /**

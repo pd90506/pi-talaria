@@ -1,0 +1,480 @@
+/* Plugins: Claude desktop's Plugins page, in the app's colors. */
+.plugins {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 4px 4px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.plugins.busy {
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+.plugins-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.plugins-search {
+    flex: 1 1 260px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--text) 5%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--muted);
+}
+
+.plugins-search:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.plugins-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+}
+
+.plugins-tabs {
+    display: flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--text) 5%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.plugins-tabs button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    padding: 5px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.plugins-tabs button.on {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 15%, transparent);
+}
+
+.plugins-sort.on {
+    color: var(--accent);
+}
+
+.plugins-add {
+    position: relative;
+}
+
+.plugins-add-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    background: var(--text);
+    color: var(--bg);
+    border-color: var(--text);
+}
+
+.plugins-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    font-size: 0.92em;
+}
+
+.plugins-note.warn {
+    display: block;
+    border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+    color: var(--warn);
+}
+
+.plugins-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.plugins-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.plugins-section-head h3 {
+    margin: 0;
+    font-size: 1.02em;
+    font-weight: 600;
+}
+
+.plugins-all {
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    padding: 2px 0;
+}
+
+.plugins-all:hover {
+    text-decoration: underline;
+}
+
+.plugins-empty {
+    margin: 4px 0;
+}
+
+.plugins-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.plugins-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+    cursor: pointer;
+    border-radius: 8px;
+}
+
+.plugins-row:last-child {
+    border-bottom: 0;
+}
+
+.plugins-row:hover {
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.plugins-row-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.plugins-row-title {
+    font-weight: 500;
+    color: var(--text);
+}
+
+.plugins-row-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 0.9em;
+}
+
+.plugins-row.warn .plugins-row-line span:last-child {
+    color: var(--warn);
+}
+
+.plugins-dot {
+    color: var(--muted);
+    opacity: 0.7;
+}
+
+.plugins-mark {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--mark);
+}
+
+.plugins-mark-skill {
+    border-radius: 50%;
+}
+
+.plugins-mark-extension {
+    color: var(--mark);
+    background: color-mix(in srgb, var(--mark) 14%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--mark) 35%, transparent);
+}
+
+.plugins-row-more {
+    position: relative;
+}
+
+.plugins-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    min-width: 190px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    box-shadow: 0 8px 24px color-mix(in srgb, #000 18%, transparent);
+}
+
+.plugins-menu button {
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.plugins-menu button:hover {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.plugins-menu button.danger {
+    color: var(--err);
+}
+
+.plugins-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+}
+
+.plugins-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 6px;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+}
+
+.plugins-card:hover {
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.plugins-card-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.plugins-card-detail {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plugins-card-add {
+    color: var(--muted);
+    padding-top: 6px;
+}
+
+.plugins-card:hover .plugins-card-add {
+    color: var(--text);
+}
+
+.plugins-detail,
+.plugins-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.plugins-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.plugins-detail-title {
+    font-size: 1.1em;
+    font-weight: 600;
+}
+
+.plugins-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.plugins-detail-body p,
+.plugins-form p {
+    margin: 0;
+}
+
+.plugins-detail-body h4 {
+    margin: 8px 0 0;
+}
+
+.plugins-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 16px;
+    margin: 0;
+    font-size: 0.92em;
+}
+
+.plugins-facts dt {
+    color: var(--muted);
+}
+
+.plugins-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.plugins-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.plugins-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.plugins-paste {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px dashed color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+.plugins-paste-row {
+    display: flex;
+    gap: 8px;
+}
+
+.plugins-paste-row .input {
+    flex: 1;
+    min-width: 0;
+}
+
+.plugins-tools {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.plugins-tools li {
+    padding: 8px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.plugins-tool-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.plugins-tool-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.plugins-tag {
+    font-size: 0.78em;
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--muted);
+    border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+}
+
+.plugins-skill {
+    margin: 0;
+    padding: 12px;
+    max-height: 50vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-family: var(--mono, ui-monospace, monospace);
+    font-size: 0.85em;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--text) 5%, var(--bg));
+}
+
+.plugins-form .input,
+.plugins-paste .input {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+}
+
+.plugins-form .input:focus,
+.plugins-paste .input:focus {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.plugins-textarea {
+    resize: vertical;
+    font-size: 0.85em;
+}
+
+.plugins-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.plugins-bad {
+    color: var(--err);
+}
+
+@media (max-width: 640px) {
+    .plugins-search {
+        flex-basis: 140px;
+    }
+
+    .plugins-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .plugins-tabs {
+        order: 3;
+        flex: 1 1 100%;
+        justify-content: space-between;
+    }
+}

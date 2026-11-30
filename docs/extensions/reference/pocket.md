@@ -714,6 +714,16 @@ Since 0.14.0 · Stable
 
 Opens the module's sheet with this `id`. Its component gets the fields of `props`.
 
+### `openExtensions`
+
+```ts
+openExtensions(): void;
+```
+
+Since 0.31.0 · Experimental
+
+Opens Settings → Extensions, where the owner turns modules on and off and sets their settings. It does nothing in another person's tab. Check `typeof pocket.openExtensions === "function"` on older apps.
+
 ### `closeSheet`
 
 ```ts
@@ -810,6 +820,7 @@ type RailSpec = Action & {
     icon?: string;
     iconPath?: string;
     badge?: number | string | null | false;
+    last?: boolean;
 };
 ```
 
@@ -822,6 +833,7 @@ A place in the sidebar (the rail, by its older name).
 - `icon`: the name of one of the app's icons, such as `pulse`, `grid`, `globe`, `key`, `chat`, `folder`, or `search`. An unknown name shows `grid`.
 - `iconPath`: an icon of your own, as the `d` of a stroked SVG path in a 24 × 24 box.
 - `badge`: a short count or word on the button. `0`, `NaN`, `-Infinity`, `""`, `"0"`, `null`, and `false` show no badge, as the app's own counts do at 0. A count that is too large shows a maximum with `+`. Long text is cut, also in the button's label, without cutting a character in two. [Limits](limits.md#browser-modules) gives the numbers.
+- `last` (since 0.31.0 · experimental): with `true`, the place shows after the app's own places (Artifacts, Scheduled), as Claude's desktop app shows Plugins. Older apps ignore it and show the place after New session and Search.
 
 ### `MenuSpec`
 
