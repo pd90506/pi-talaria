@@ -2090,11 +2090,20 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 throw web.error(400, `Folders are a list of up to ${MAX_FOLDERS} paths.`);
             }
 
-            const folders = ((given ?? []) as string[]).map((each) => each.trim()).filter(Boolean);
+            const folders = [
+                ...new Set(((given ?? []) as string[]).map((each) => each.trim()).filter(Boolean)),
+            ];
             const refused = refusal(name, folders);
 
             if (refused !== undefined) {
                 throw web.error(400, refused);
+            }
+
+            // What the project is for (optional): its goal, as Project settings → General keeps it.
+            const goal = request.body.goal;
+
+            if (goal !== undefined && (typeof goal !== "string" || goal.length > MAX_GOAL)) {
+                throw web.error(400, `A project's goal is text of up to ${MAX_GOAL} characters.`);
             }
 
             const doc = await request.snapshot(Projects, request.context);
@@ -2102,6 +2111,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 name,
                 folders,
                 new Set(Object.keys(doc?.items ?? {})),
+                typeof goal === "string" && goal.trim() !== "" ? { file: { goal } } : {},
             );
 
             const { id: coordinator } = await request.createSession({ cwd: folder, title: name });

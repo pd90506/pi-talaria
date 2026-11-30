@@ -3024,6 +3024,29 @@ export interface FolderTreeProps {
 }
 
 /**
+ * What `pocket.pickFolder` asks with.
+ * @since 0.31.0
+ * @experimental
+ */
+export interface PickFolderOptions {
+    /**
+     * The picker's heading. Default "Pick a folder".
+     * @since 0.31.0
+     */
+    title?: string;
+    /**
+     * The folder it opens in: an absolute path or `~/…`. Default the home folder.
+     * @since 0.31.0
+     */
+    start?: string;
+    /**
+     * Its button's words. Default "Choose".
+     * @since 0.31.0
+     */
+    action?: string;
+}
+
+/**
  * The props of `pocket.Switch`.
  * @since 0.14.0
  */
@@ -3189,6 +3212,13 @@ export interface Pocket {
      * @experimental
      */
     readonly FolderTree: FunctionComponent<FolderTreeProps>;
+    /**
+     * Ask the person for a folder on the machine the app runs on, with the app's folder picker over what shows (a sheet,
+     * say). Resolves to the folder's absolute path, or null when they cancel.
+     * @since 0.31.0
+     * @experimental
+     */
+    pickFolder(options?: PickFolderOptions): Promise<string | null>;
     /**
      * A step back: while `open` is true, the browser's back (a phone's swipe, the back button) calls `close`, which must
      * make `open` false, before it goes anywhere else.

@@ -35,6 +35,7 @@ import "./rich.js";
 import { takeShare } from "./share.js";
 import { QuoteReplyButton } from "./quote-reply.js";
 import { Sheets } from "./sheets.js";
+import { FolderPickLayer } from "./sheets/folder.js";
 import { defineItem, slotItems } from "./slots.js";
 import { branchAvailable, headLabel } from "./sheets/branch.js";
 import { DockButton, isDockTab } from "./side-dock.js";
@@ -541,6 +542,7 @@ function App() {
                 }
             </div>
             <${Sheets} />
+            <${FolderPickLayer} />
             <${QuoteReplyButton} />
             <${Notices} />
         </div>`;
@@ -630,6 +632,7 @@ function App() {
         <${Drawer} />
         <${PipHost} />
         <${Sheets} />
+        <${FolderPickLayer} />
         <${QuoteReplyButton} />
         <${LauncherHost} />
         <${DevBanner} sandbox=${sandbox} />

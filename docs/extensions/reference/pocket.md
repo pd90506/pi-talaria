@@ -236,6 +236,16 @@ Since 0.31.0 · Experimental
 
 Folders as the Files tab shows its folder: each a row, folded until opened, then its tree, whose files open as Files opens them (beside the tree where there is room, over it where not). It reads through the session open in the tab, so it lists what that session's owner may read. The Context tab of a project uses it for the project's folders. See [`FolderTreeProps`](#foldertreeprops).
 
+### `pickFolder`
+
+```ts
+pickFolder(options?: PickFolderOptions): Promise<string | null>;
+```
+
+Since 0.31.0 · Experimental
+
+Asks the person for a folder on the machine the app runs on, with the app's folder picker over what shows (a sheet, say): places on the left, folders on the right, a path to type, and New folder. Esc and back close the picker alone, not the sheet under it. Resolves to the folder's absolute path, or null when they cancel. A second ask cancels the first. New project and Project settings → Environment use it to add folders. See [`PickFolderOptions`](#pickfolderoptions).
+
 ### `useBack`
 
 ```ts
@@ -1580,6 +1590,22 @@ Since 0.31.0 · Experimental
 
 - `roots`: the folders, in order: an absolute path and the name its row shows.
 - `storage`: keeps which folders are open apart from other trees', for the tab.
+
+### `PickFolderOptions`
+
+```ts
+interface PickFolderOptions {
+    title?: string;
+    start?: string;
+    action?: string;
+}
+```
+
+Since 0.31.0 · Experimental
+
+- `title`: the picker's heading. Default "Pick a folder".
+- `start`: the folder it opens in: an absolute path or `~/…`. Default the home folder.
+- `action`: its button's words. Default "Choose".
 
 ### `SwitchProps`
 

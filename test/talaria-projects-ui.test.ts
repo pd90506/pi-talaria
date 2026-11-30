@@ -152,14 +152,95 @@ test("the Projects page makes a project and opens its coordinator", real, async 
         input.dispatchEvent(new Event("input", { bubbles: true }));
         return "null";
     `);
+
+    // Its goal, and a folder picked with the folder picker over the sheet: never typed into the form.
+    await inPage(`
+        const goal = document.querySelector(".talaria-new textarea");
+        goal.value = "Ship the phone app";
+        goal.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector(".talaria-folder-add").click();
+        return "null";
+    `);
+    await until(() => has(".folder-pick-layer .folder-sheet .fp-crumb.here"), "the folder picker");
+    assert.equal(await has(".talaria-new"), true, "the New project sheet stays under the picker");
+
+    // Esc closes the picker alone; the sheet under it stays.
+    await inPage(`
+        document.querySelector(".folder-pick-layer .fp-list").dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        return "null";
+    `);
+    await until(
+        async () => !(await has(".folder-pick-layer .folder-sheet")),
+        "the picker to close",
+    );
+    assert.equal(await has(".talaria-new"), true, "the New project sheet is still there");
+
+    // Again: type the folder's path into the picker, go there, and add it.
+    await inPage(`document.querySelector(".talaria-folder-add").click(); return "null"`);
+    await until(() => has(".folder-pick-layer .fp-crumb.here"), "the folder picker again");
+    await inPage(
+        `document.querySelector(".folder-pick-layer .fp-crumb.here").click(); return "null"`,
+    );
+    await until(() => has(".folder-pick-layer .fp-path-input input"), "the path field");
+    await inPage(`
+        const input = document.querySelector(".folder-pick-layer .fp-path-input input");
+        input.value = ${JSON.stringify(root)};
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return "null";
+    `);
     await until(
         () =>
             inPage<boolean>(
-                `return JSON.stringify(!document.querySelector(".talaria-new button").disabled)`,
+                `return JSON.stringify(!document.querySelector(".folder-pick-layer .fp-path-input button[type=submit]").disabled)`,
             ),
+        "the path typed",
+    );
+    await new Promise((done) => setTimeout(done, 50));
+    await inPage(
+        `document.querySelector(".folder-pick-layer .fp-path-input").requestSubmit(); return "null"`,
+    );
+    await until(
+        async () =>
+            (await inPage<string>(
+                `return JSON.stringify(document.querySelector(".folder-pick-layer .fp-target .mono")?.textContent ?? "")`,
+            )) === root,
+        "the picker in the folder",
+    );
+
+    if (process.env.PI_TALARIA_SHOTS !== undefined) {
+        await new Promise((done) => setTimeout(done, 400));
+        const shot = await page.screenshot({ fullPage: true });
+
+        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "picker.jpg"), shot.data, "base64");
+    }
+
+    await inPage(
+        `document.querySelector(".folder-pick-layer .fp-buttons .button.primary").click(); return "null"`,
+    );
+    await until(
+        async () =>
+            (await inPage<string>(
+                `return JSON.stringify(document.querySelector(".talaria-folder .mono")?.textContent ?? "")`,
+            )) === root,
+        "the folder in the form",
+    );
+    assert.equal(await has(".folder-pick-layer .folder-sheet"), false);
+
+    if (process.env.PI_TALARIA_SHOTS !== undefined) {
+        const shot = await page.screenshot({ fullPage: true });
+
+        writeFileSync(join(process.env.PI_TALARIA_SHOTS, "new-project.jpg"), shot.data, "base64");
+    }
+
+    const submit = `document.querySelector(".talaria-new button[type=submit]")`;
+
+    await until(
+        () => inPage<boolean>(`return JSON.stringify(!${submit}.disabled)`),
         "the button to be ready",
     );
-    await inPage(`document.querySelector(".talaria-new button").click(); return "null"`);
+    await inPage(`${submit}.click(); return "null"`);
     await until(
         async () =>
             /\/s\/\d+/.test(await inPage<string>(`return JSON.stringify(location.pathname)`)),
@@ -170,6 +251,12 @@ test("the Projects page makes a project and opens its coordinator", real, async 
         .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"));
 
     assert.ok(coordinator, "a coordinator in the project's folder");
+    assert.deepEqual(
+        JSON.parse(
+            readFileSync(join(root, "pip", "projects", "phone-app", "project.json"), "utf8"),
+        ),
+        { name: "Phone App", folders: [root], goal: "Ship the phone app" },
+    );
     assert.equal(
         await inPage<string>(`return JSON.stringify(location.pathname)`),
         `/s/${coordinator.id}`,
@@ -585,9 +672,12 @@ test(
                     { label: "Project folder", path: projectFolder, open: "false" },
                     { label: extra.split("/").pop()!, path: extra, open: "false" },
                 ]);
-                assert.equal(
-                    await has(".talaria-context-section h3"),
-                    false,
+                // What the project works on (its goal, given when it was made), and no Instructions or Memory.
+                assert.deepEqual(
+                    await inPage<string[]>(
+                        `return JSON.stringify([...document.querySelectorAll(".talaria-context-section h3")].map((each) => each.textContent))`,
+                    ),
+                    ["Working on"],
                     "no Instructions or Memory",
                 );
 
@@ -1040,6 +1130,84 @@ test(
 
                 return json.models?.coordinator?.model === "faux/faux-2";
             }, "the coordinator's model to be saved");
+        } finally {
+            await page.setViewport(PHONE);
+        }
+    },
+);
+
+test(
+    "Project settings → Environment: Add folder picks a folder with the folder picker, over the settings",
+    real,
+    async () => {
+        const coordinator = app
+            .sessions()
+            .find((each) => each.cwd === join(root, "pip", "projects", "phone-app"))!;
+        const folder = join(root, "work");
+        const projectFile = join(root, "pip", "projects", "phone-app", "project.json");
+
+        await page.setViewport({ width: 1280, height: 900, scale: 1, mobile: false });
+
+        try {
+            await page.navigate(`${base}/s/${coordinator.id}`);
+            await until(() => has('button[title="Project settings"]'), "the settings button");
+            await inPage(
+                `document.querySelector('button[title="Project settings"]').click(); return "null"`,
+            );
+            await until(() => has(".settings-nav-item"), "the sections");
+            await inPage(`
+                [...document.querySelectorAll(".settings-nav-item")]
+                    .find((each) => each.textContent.trim() === "Environment")
+                    .click();
+                return "null";
+            `);
+            await until(() => has(".talaria-ps-add"), "Add folder");
+            assert.equal(await has(".talaria-ps-add input"), false, "no path to type");
+            await inPage(`document.querySelector(".talaria-ps-add").click(); return "null"`);
+            await until(() => has(".folder-pick-layer .fp-crumb.here"), "the folder picker");
+            await inPage(
+                `document.querySelector(".folder-pick-layer .fp-crumb.here").click(); return "null"`,
+            );
+            await until(() => has(".folder-pick-layer .fp-path-input input"), "the path field");
+            await inPage(`
+                const input = document.querySelector(".folder-pick-layer .fp-path-input input");
+                input.value = ${JSON.stringify(folder)};
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                return "null";
+            `);
+            await new Promise((done) => setTimeout(done, 50));
+            await inPage(
+                `document.querySelector(".folder-pick-layer .fp-path-input").requestSubmit(); return "null"`,
+            );
+            await until(
+                async () =>
+                    (await inPage<string>(
+                        `return JSON.stringify(document.querySelector(".folder-pick-layer .fp-target .mono")?.textContent ?? "")`,
+                    )) === folder,
+                "the picker in the folder",
+            );
+            await shoot("settings-picker");
+            await inPage(
+                `document.querySelector(".folder-pick-layer .fp-buttons .button.primary").click(); return "null"`,
+            );
+            await until(() => {
+                const json = JSON.parse(readFileSync(projectFile, "utf8")) as {
+                    folders?: string[];
+                };
+
+                return json.folders?.includes(folder) === true;
+            }, "the folder to be saved");
+            await until(
+                async () =>
+                    (
+                        await inPage<string[]>(
+                            `return JSON.stringify([...document.querySelectorAll(".talaria-ps-folder .mono")].map((each) => each.textContent))`,
+                        )
+                    ).includes(folder),
+                "the folder listed",
+            );
+            assert.equal(await has(".settings-nav-item"), true, "the settings stay open");
+            await shoot("settings-environment");
         } finally {
             await page.setViewport(PHONE);
         }

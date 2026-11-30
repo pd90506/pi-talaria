@@ -57,6 +57,7 @@ const POCKET_MEMBERS: Record<keyof Pocket, true> = {
     Markdown: true,
     Switch: true,
     FolderTree: true,
+    pickFolder: true,
     useBack: true,
     me: true,
     conversationId: true,
