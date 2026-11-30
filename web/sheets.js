@@ -12,7 +12,8 @@ import { ExtensionsSheet } from "./sheets/extensions.js";
 import { FileSheet } from "./sheets/file.js";
 import { FindSheet } from "./sheets/find.js";
 import { CwdSheet } from "./sheets/folder.js";
-import { AppMenuSheet, MenuSheet } from "./sheets/menu.js";
+import { MenuSheet } from "./sheets/menu.js";
+import { SettingsSheet } from "./sheets/settings.js";
 import { MessageSheet } from "./sheets/message.js";
 import { ModelPicker } from "./sheets/model.js";
 import { DeviceSheet } from "./sheets/device.js";
@@ -226,8 +227,10 @@ function sheetBody(sheet) {
         case "menu":
             body = html`<${MenuSheet} />`;
             break;
+        // The app menu was a list; it is the Settings page now, and an older link to it opens Settings.
         case "app-menu":
-            body = html`<${AppMenuSheet} />`;
+        case "settings":
+            body = html`<${SettingsSheet} />`;
             break;
         case "session":
             body = store.state.sessions.some((each) => each.id === sheet.id)

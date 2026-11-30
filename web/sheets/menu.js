@@ -1,5 +1,5 @@
-// The menus: the session menu (the top bar's ⋯: what can be done in this conversation) and the app menu (the
-// sidebar's foot, your name: providers, versions, notifications, and the rest of the app).
+// The session menu (the top bar's ⋯): what can be done in this conversation. The app's settings are a page of their own,
+// Settings (`settings.js`), opened from your name at the sidebar's foot.
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { browserAvailable, displayUrl, setBrowserOpen } from "../browser.js";
 import { schedulesAvailable, triggersOn, watchAvailable, watchPr } from "../commands.js";
@@ -27,7 +27,7 @@ import {
 } from "../store.js";
 import { isPinned, lookLabel, togglePin } from "../theme.js";
 import { currentTrust, trustAvailable } from "../trust.js";
-import { defaultLabel, defaultsKept } from "./model.js";
+import { SettingsSheet } from "./settings.js";
 import { copyText, html, item, Sheet, shortPath } from "../ui.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.
@@ -262,7 +262,7 @@ function trustHint() {
     return info.trusted ? "trusted" : "not trusted";
 }
 
-/** The session menu: what can be done in this conversation. With none open, the app menu stands in. */
+/** The session menu: what can be done in this conversation. With none open, Settings stands in. */
 export function MenuSheet() {
     const { view, server } = store.state;
     const conversation = view.conversation;
@@ -270,7 +270,7 @@ export function MenuSheet() {
     const session = conversation?.kind === "session";
 
     if (!conversation) {
-        return html`<${AppMenuSheet} />`;
+        return html`<${SettingsSheet} />`;
     }
 
     return html`<${MenuFrame} title=${conversation.title ?? "Session"}>
@@ -389,63 +389,6 @@ export function MenuSheet() {
             conversation &&
             html`<div class="group">
                 ${item("Background", () => openSheet({ type: "background" }), "what commands print as they run")}
-            </div>`
-        }
-    <//>`;
-}
-
-/** The app menu, opened from your name at the sidebar's foot: the app, not the conversation. */
-export function AppMenuSheet() {
-    const { me, server } = store.state;
-
-    // The embedder this page runs in adds its own group at the end, under its own title (`embedder.js`).
-    const embedder = hostMenu();
-
-    return html`<${MenuFrame} title=${me?.name ?? "Pi Talaria"} anchor=".side-me" up=${true}>
-        <div class="group">
-            ${me?.role === "owner" && server?.sandbox === undefined && item("Versions", () => openSheet({ type: "versions" }), "update, go back, dev instances")}
-            ${me?.role === "owner" && item("Providers", () => openSheet({ type: "providers" }))}
-            ${item("Appearance", () => openSheet({ type: "appearance" }), lookLabel())}
-            ${!touch && item("Keyboard shortcuts", () => openSheet({ type: "shortcuts" }), "?")}
-            ${
-                me?.role === "owner" &&
-                defaultsKept() &&
-                item(
-                    "Default model",
-                    () => openSheet({ type: "model", id: "default", forDefault: true }),
-                    defaultLabel(server?.defaultModel, store.state.models) ||
-                        "project, last picked, then Pi global",
-                )
-            }
-            ${item("Sign in another device", () => openSheet({ type: "device" }))}
-            ${item("Notifications", () => openSheet({ type: "notifications" }), "Pi finished, approvals")}
-            ${item("Running now", openRunning, "everything Pi is doing")}
-            ${item("Spend", () => openSheet({ type: "spend" }), me?.role === "owner" ? "by person and session, limits" : "yours")}
-            ${triggersOn() && me?.role !== "viewer" && item("Webhooks and watches", () => openSheet({ type: "hooks" }), "GitHub, other services")}
-            ${modelRefreshAvailable() && item("Refresh models", refreshModels, store.state.modelRefresh.loading ? "refreshing…" : "models.json and providers")}
-            ${extensionMenuItems().map((each) => item(each.label, each.run, each.hint))}
-            ${item("Extensions", () => openSheet({ type: "extensions" }), extensionsHint())}
-            ${
-                me?.role === "owner" &&
-                server?.supervised &&
-                item(
-                    "Restart server",
-                    () =>
-                        attempt(async () => {
-                            await api("restart", {});
-                            closeSheet();
-                            notify("info", "Restarting. Running work continues after the restart.");
-                        }),
-                    "running work resumes",
-                )
-            }
-            ${item(html`<span class="menu-signout">Sign out</span>`, signOut)}
-        </div>
-        ${
-            embedder.items.length > 0 &&
-            html`<div class="group">
-                ${embedder.title && html`<div class="group-title">${embedder.title}</div>`}
-                ${embedder.items.map((each) => item(each.label, each.run, each.hint))}
             </div>`
         }
     <//>`;

@@ -18944,3 +18944,309 @@ textarea.notes {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* ─── Settings: the app's settings page (`sheets/settings.js`), laid out as Claude's desktop app has it ─── */
+
+/* A sheet's content shown as a section of another page (`SheetInline`): the sheet body's spacing, without its frame. */
+.sheet-inline {
+    display: flex;
+    flex-direction: column;
+    gap: calc(14px * var(--space-y));
+    min-width: 0;
+}
+
+.sheet-inline > * {
+    flex-shrink: 0;
+}
+
+.sheet-inline p {
+    margin: 0;
+}
+
+.sheet-inline .small {
+    font-size: 12px;
+}
+
+.sheet-inline-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.sheet.settings-sheet .sheet-body {
+    padding: 0;
+    overflow: hidden;
+    gap: 0;
+}
+
+.settings-layout {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 16px 12px;
+}
+
+.settings-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border-radius: var(--r-control);
+    background: var(--card);
+    color: var(--faint);
+    flex: none;
+}
+
+.settings-search input,
+.settings-search input:focus,
+.settings-search input:focus-visible {
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    background: none;
+    padding: 0.55rem 0;
+    min-width: 0;
+    color: var(--text);
+}
+
+.settings-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.settings-search:focus-within {
+    box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.settings-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: var(--r-control);
+    text-align: left;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.settings-nav-item .icon {
+    flex: none;
+    color: var(--body);
+}
+
+.settings-nav-item > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (hover: hover) {
+    .settings-nav-item:hover {
+        background: var(--hover);
+    }
+}
+
+.settings-nav-item:active {
+    background: var(--pressed);
+}
+
+.settings-nav-item.on {
+    background: var(--raised);
+}
+
+.settings-gap {
+    border: 0;
+    border-top: 1px solid var(--hair);
+    margin: 8px 12px;
+}
+
+.settings-none {
+    padding: 8px 12px;
+}
+
+.settings-pane {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px 24px 28px;
+}
+
+.settings-title {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.settings-content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.settings-label {
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* Rows as Claude has them: a name, a line on what it does, and its control on the right, between hairlines. */
+.settings-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 14px 0;
+    font-size: 14px;
+}
+
+.settings-rows > .settings-row + .settings-row {
+    border-top: 1px solid var(--hair);
+}
+
+.settings-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.settings-row-title {
+    color: var(--text);
+}
+
+.settings-row-detail {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.settings-row-control {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.settings-row .button.danger {
+    color: var(--err);
+}
+
+/* The sheets shown in place: their grouped lists become Claude's plain rows. */
+.settings-content .sheet-list {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+}
+
+.settings-content .sheet-list > .setting-row {
+    padding-left: 0;
+    padding-right: 0;
+    background: none;
+}
+
+.settings-content .sheet-list > .list-item {
+    background: none;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* Providers keeps its two columns on wide screens, each scrolling on its own: the pane gives it its whole height. */
+@media (min-width: 1000px) {
+    .settings-pane:has(.providers-sheet.with-side) {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .settings-pane:has(.providers-sheet.with-side) .settings-content {
+        flex: 1;
+        min-height: 0;
+    }
+    .settings-content > .sheet-inline.providers-sheet.with-side {
+        flex: 1;
+        min-height: 0;
+    }
+}
+
+@media (min-width: 700px) {
+    .sheet.settings-sheet {
+        max-width: 1080px;
+        height: min(86dvh, 860px);
+    }
+    .settings-nav {
+        width: 264px;
+        flex: none;
+        border-right: 1px solid var(--hair);
+    }
+}
+
+/* Phones (and the home-screen app): the whole screen, the sections as a list, a section in its place. */
+@media (max-width: 699px) {
+    .sheet.settings-sheet {
+        max-height: none;
+        height: 100dvh;
+        border-radius: 0;
+        padding-top: env(safe-area-inset-top);
+        animation: sheet-up var(--t-in) var(--ease-out);
+    }
+    .sheet.settings-sheet .grip {
+        display: none;
+    }
+    .sheet.settings-sheet .sheet-head {
+        padding-top: 0;
+        min-height: 52px;
+    }
+    .settings-layout {
+        flex-direction: column;
+    }
+    .settings-nav {
+        flex: 1;
+        padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    }
+    .settings-search input {
+        font-size: 16px;
+    }
+    .settings-nav-item {
+        min-height: 48px;
+        font-size: 16px;
+    }
+    .settings-nav-go {
+        color: var(--faint);
+    }
+    .settings-pane {
+        padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
+    }
+    .settings-row {
+        gap: 12px;
+    }
+    .settings-row:has(.settings-row-control .segmented) {
+        flex-wrap: wrap;
+    }
+}

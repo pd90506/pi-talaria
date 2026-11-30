@@ -410,14 +410,17 @@ test(
             inPage(`(await import("/store.js")).openSheet({ type: "menu" }); return "null";`);
         const menuLabels = () =>
             inPage<string[]>(
-                `return JSON.stringify([...document.querySelectorAll(".sheet .list-item")].map((each) => each.textContent.trim()))`,
+                `return JSON.stringify([...document.querySelectorAll(".sheet .list-item, .sheet .settings-row-title")].map((each) => each.textContent.trim()))`,
             );
         const hasLabel = async (label: string) =>
             (await menuLabels()).some((each) => each.startsWith(label));
 
         await inPage(`(await import("/store.js")).navigate(null); return "null";`);
         await until(async () => !(await has(".composer")), "the session closes");
-        await openMenu();
+        // With no session, the top bar's menu is Settings: App rows are in its Extensions section.
+        await inPage(
+            `(await import("/store.js")).openSheet({ type: "menu", section: "extensions" }); return "null";`,
+        );
         await until(() => hasLabel("App row"), "the default App row without a session");
         assert.equal(await hasLabel("Session row"), false, "a Session row needs a session");
         await inPage(`(await import("/store.js")).closeSheet(); return "null";`);
@@ -433,9 +436,11 @@ test(
 
         await inPage(`(await import("/store.js")).navigate(${session}); return "null";`);
         await until(() => has(".composer"), "the session opens");
-        // In a session, the top bar's menu is the session's; App rows are in the app menu (the sidebar's foot).
-        await inPage(`(await import("/store.js")).openSheet({ type: "app-menu" }); return "null";`);
-        await until(() => hasLabel("App row"), "the App row in the app menu");
+        // In a session, the top bar's menu is the session's; App rows are in Settings (the sidebar's foot).
+        await inPage(
+            `(await import("/store.js")).openSheet({ type: "settings", section: "extensions" }); return "null";`,
+        );
+        await until(() => hasLabel("App row"), "the App row in Settings");
         assert.equal(await hasLabel("Session row"), false, "Session rows stay in the session menu");
         await inPage(`(await import("/store.js")).closeSheet(); return "null";`);
         await until(

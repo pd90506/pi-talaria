@@ -378,8 +378,8 @@ const COMMANDS = [
     },
     {
         name: "settings",
-        description: "Open the app menu",
-        run: () => openSheet({ type: "app-menu" }),
+        description: "Open Settings",
+        run: () => openSheet({ type: "settings" }),
     },
     {
         name: "trust",

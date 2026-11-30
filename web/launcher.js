@@ -143,6 +143,13 @@ function actionItems() {
             run: () => navigate(null),
         },
         {
+            label: "Settings",
+            detail: "account, appearance, providers, versions, and more",
+            keywords: "preferences options app menu",
+            icon: "wheel",
+            run: () => openSheet({ type: "settings" }),
+        },
+        {
             label: "Appearance",
             detail: "light or dark, text size, thinking, reply speed",
             icon: "palette",

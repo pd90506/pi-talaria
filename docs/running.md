@@ -4,7 +4,7 @@ For the first launch, see the [quick start](../README.md#quick-start). This guid
 
 ## Updates and backups
 
-pi-talaria does not update itself the way upstream Pi Pocket did (that self-update was removed). It runs from release slots: App menu → **Versions** installs the newest commit of its release source as a slot, copies the database, and switches to it on trial, and goes back by itself if the new version does not start; **Go back to this** returns to a kept slot. From a terminal: `pi-pocket versions`, `pi-pocket release install --switch` (this checkout's `HEAD`), and `pi-pocket rollback` ([self-editing.md](self-editing.md#releases)). `PI_TALARIA_NO_SLOT=1` runs the checkout itself, with no slots. By hand: stop the server, back up the data folder, pull, run `npm install`, and start again.
+pi-talaria does not update itself the way upstream Pi Pocket did (that self-update was removed). It runs from release slots: Settings → Server → **Versions** installs the newest commit of its release source as a slot, copies the database, and switches to it on trial, and goes back by itself if the new version does not start; **Go back to this** returns to a kept slot. From a terminal: `pi-pocket versions`, `pi-pocket release install --switch` (this checkout's `HEAD`), and `pi-pocket rollback` ([self-editing.md](self-editing.md#releases)). `PI_TALARIA_NO_SLOT=1` runs the checkout itself, with no slots. By hand: stop the server, back up the data folder, pull, run `npm install`, and start again.
 
 ## Android (Termux)
 

@@ -41,11 +41,11 @@ const hooks = async (): Promise<HookView[]> => (await (await request("hooks")).j
 async function openHooks(id: ConversationId): Promise<void> {
     await page.navigate(`${base}/s/${id}`);
     assert.ok(await page.waitFor({ selector: '.topbar [aria-label="Menu"]' }));
-    // Webhooks are the app's, in the app menu (the sidebar's foot, which a phone shows on its session list).
-    await page.evaluate(`(await import("/store.js")).openSheet({ type: "app-menu" })`);
+    // Webhooks are the app's, a section of Settings (the sidebar's foot, which a phone shows on its session list).
+    await page.evaluate(`(await import("/store.js")).openSheet({ type: "settings" })`);
     await page.waitFor({ ms: 200 });
     await page.evaluate(`
-        [...document.querySelectorAll('.sheet button')]
+        [...document.querySelectorAll('.settings-nav-item')]
             .find((button) => button.textContent.includes('Webhooks and watches')).click();
     `);
     assert.ok(await page.waitFor({ selector: '.hook-form input[aria-label="Name"]' }));
