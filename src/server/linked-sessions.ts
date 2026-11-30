@@ -25,7 +25,13 @@ import type {
     LinkedSessionsApi,
 } from "./host.ts";
 import type { RequestActor } from "./extension-request.ts";
-import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc, SessionsDoc } from "./docs.ts";
+import {
+    LinkedSessionCallsDoc,
+    LinkedSessionPeersDoc,
+    PlanDoc,
+    SessionsDoc,
+    SubagentsDoc,
+} from "./docs.ts";
 import { ChooseModelError, describe, HttpError } from "./errors.ts";
 import { runGh } from "./github.ts";
 import { git } from "./git.ts";
@@ -568,7 +574,41 @@ export class LinkedSessions implements LinkedSessionsApi {
             return;
         }
 
+        // A session that stopped to wait for its subagents has not finished: their reports wake it, and the end of that
+        // run reports. Sent now, the lead would get a half answer, then another.
+        if (await this.#helpersAtWork(id)) {
+            return;
+        }
+
         await report();
+    }
+
+    /**
+     * Whether `id` has subagents at work, or reports of theirs waiting to go to it: either way it runs again (a report
+     * wakes it), and that run's end reports. A batch already in its queue (`sending`) is no reason: the run that ends
+     * now may be the one that took it.
+     */
+    async #helpersAtWork(id: ConversationId): Promise<boolean> {
+        const harness = this.#app.harness;
+        const state = await harness.snapshot(SubagentsDoc, id, context);
+
+        if (state === undefined) {
+            return false;
+        }
+
+        if ((state.outbox?.length ?? 0) > 0) {
+            return true;
+        }
+
+        for (const record of Object.values(state.agents)) {
+            if (
+                (await harness.snapshot(LiveDoc, record.conversationId, context))?.run !== undefined
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Whether every message of `id`'s newest run is one a person typed there: back from its answer to the one before. */
@@ -621,7 +661,8 @@ export class LinkedSessions implements LinkedSessionsApi {
             };
         }, context);
 
-        if (last === undefined) {
+        // A run a tool ended (a thread's quiet end: nothing for the lead) has no final answer, and sends no report.
+        if (last === undefined || answer?.stopReason === "toolUse") {
             return;
         }
 

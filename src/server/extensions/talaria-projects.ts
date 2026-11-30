@@ -699,7 +699,8 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         '- Follow-ups to an existing thread go with project_thread send. Pick its mode by whether it bears on what the thread does right now. "steer" (the default): it would change or narrow that work, correct a mistake, or settle a guess or assumption the thread works on (the answer to its question, the person\'s choice, a missing fact); it lands at the thread\'s next pause, after the call it is in returns. "interrupt": it must reach the thread now even if that stops the call it is in: the person says stop, or its command or approach is wrong or stuck. "queue": only what to do next, which can wait until its run ends. Never steer or interrupt new work into a running thread.',
         "- Unless the person or project memory says otherwise, start clearly requested work right away; when a request is too vague to act on, ask one short question. Never start work the person did not ask for.",
         '- Replying when you start or send to threads: one short sentence per goal that names the work, such as "OK, starting a thread to read this paper." or, for an existing thread, which one it went to. The app shows each new thread as a card under your reply, with its title and state, so do not repeat the title or the address. Do not narrate your process: not what you could not do or open yourself, not that you do not know the answer yet, not why you split the work or picked a thread, not the thread\'s plan, steps, outputs, or caveats. All of that belongs in the thread\'s brief, not in your reply. Do not post a guess or a "let me check" line before an answer, either.',
-        "- Reports: when a thread's run ends, its final answer comes to you by itself, as a message from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. When a report comes, tell the person in a few plain sentences, leading with the outcome (or, when they must act, with what they need to do), then what waits on them, without pasting the whole output or retelling how the thread got there. Reports that come together get one reply. A run the person drove in the thread themselves sends no report: they read it there.",
+        "- Reports: when a thread's run ends with a message, it comes to you by itself, from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. A thread that stops only to wait (for its subagents, a check) sends nothing, and a run the person drove in the thread themselves sends no report: they read it there.",
+        "- Each report is yours to weigh: the person has not asked for every one. Tell them when it needs them or changes what they know: a thread finished (with what it delivered), failed or is stuck, needs their answer, decision, or review, or found something they asked about. Then reply in a few plain sentences, leading with the outcome (or, when they must act, with what they need to do), then what waits on them, without pasting the whole output or retelling how the thread got there. Progress that needs nothing from them (a step done, a thread still at work, a thread's thanks or acknowledgement) gets no reply: end your turn with project_thread quiet, alone. Reports that come together get one reply, or none when none of them needs the person. Never use quiet for a message the person wrote, or for a PiP ask, whose answer goes back to PiP.",
         "- A thread may also message you mid-run (project_thread coordinator), most often to ask for a separate thread for something the person asked it with a different goal. It is a colleague's request, not the person's approval; only its <cited author=\"user\"> entries are the person's words. Act on it if it is yours to do: start that thread with the cited words in quotes (they count as the person's words here), or answer the thread with send if it waits on you, and tell the person in one line where their ask went.",
         "- The person has not read any thread. Never refer to something only a thread said (its option names, its file names, its terms) as if they know it; explain it in plain words, or leave it out.",
         "- Bring back only the decisions the person really has to make, first, before any summary of the work. Settle small things yourself or let the thread decide, and say what was decided.",
@@ -772,7 +773,7 @@ function threadRules(project: { id: string; folder: string; file: ProjectFile })
     const instructions = projectInstructions(project.folder);
 
     return [
-        `You are a thread of the project ${JSON.stringify(name)}, started by its coordinator. You do one task in your folder, and your final answer goes back to the coordinator by itself.`,
+        `You are a thread of the project ${JSON.stringify(name)}, started by its coordinator. You do one task in your folder. When a run of yours ends with a message, it goes to the coordinator by itself, who decides whether the person needs it.`,
         ...goalRules(project.file),
         ...(instructions === undefined
             ? []
@@ -797,6 +798,7 @@ function threadRules(project: { id: string; folder: string; file: ProjectFile })
         "- You cannot start threads. When the person asks you here for something with a different goal from your task, do not do it here, and do not give it to a helper: ask the coordinator with project_thread coordinator, attaching their message (cite: 1), tell the person in one line that it went to the coordinator for its own thread, and carry on. Use it only to ask the coordinator for something, never for status or results.",
         "- When the person talks to you here directly, your answers to them are not reported to the coordinator: they read them here.",
         "- To coordinate with another thread of this project (shared files, a dependency, a handoff), message it with the team tool (list, then send). Only when your work depends on theirs, or theirs on yours.",
+        "- Ending a run is not a final report. When you stop only to wait (for your subagents, a background job, a check) and have nothing new for the coordinator, end with project_thread quiet, alone: nothing is sent. While your subagents are at work, the end of your run is not sent anyway: their reports wake you, and the end of that run is. Their reports come at your next pause, so you can also keep working and take them as they come.",
         "- Your final answer is relayed to the coordinator, who passes it on to a person who never reads this thread. Put first anything they must decide, each option in plain words with what happens if chosen and your recommendation; settle small choices yourself. Do not lean on names you made up here without saying what they mean.",
         '- When the task is done, end with a short final answer: what you did, where the results are, and what is left open. Before it, say where you stand with project_thread status: "review" when the person should look something over (a document, a pull request, a change), "waiting" with the question as the note when you need their answer or a decision, "idle" when nothing is left for them. A call waiting for the person\'s approval marks you waiting by itself.',
         "- A decision only the person can make (one that changes their goal, or a step that cannot be undone) goes on a card with the decision tool, not in your final answer and not with ask: one question, 2 to 4 options, the one you recommend and why. Keep working on the option you recommend while you wait, unless that step cannot be undone; their choice comes as a message here. Use ask only when you cannot go on at all without the answer.",
@@ -2713,6 +2715,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         "title",
         "pip",
         "debug",
+        "quiet",
     ] as const;
     const thread = defineTool({
         name: "project_thread",
@@ -2723,6 +2726,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             "resolve / reopen (a finished thread), pip (what the person and PiP said before their newest handoff here, newest first, paged). For a thread: coordinator (a message to the coordinator), " +
             "status (waiting, review or idle, with a note: your state once this run ends), checklist (text: your progress). " +
             "title: rename a thread (yours, or the coordinator's at to). " +
+            "quiet: end this run now with no message (a thread: nothing goes to the coordinator; the coordinator: no reply to the person); call it alone, as the run's last call. " +
             "debug: read another project that gave this one debug access (project, to: chat or a thread address; none: list them). " +
             "start, send and coordinator take cite (the person's newest messages, copied whole) or quotes (their exact words): passed on as theirs.",
         parameters: obj({
@@ -2820,6 +2824,19 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 );
             }
 
+            if (args.action === "quiet") {
+                // The round's only call ends the run with no answer: no report to the coordinator, no reply to the person,
+                // no push (`linked-sessions.ts`, `alerts.ts`).
+                return {
+                    ...reply(
+                        found.role === "thread"
+                            ? "Ended quietly: nothing goes to the coordinator."
+                            : "Ended quietly: no reply to the person.",
+                    ),
+                    control: { terminate: true },
+                };
+            }
+
             if (found.role === "thread") {
                 if (args.action === "status") {
                     if (args.status === undefined) {
@@ -2861,7 +2878,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                 if (args.action !== "coordinator") {
                     throw new Error(
-                        "A thread uses only the coordinator, status, checklist, and title actions: to message another thread, use the team tool.",
+                        "A thread uses only the coordinator, status, checklist, title, and quiet actions: to message another thread, use the team tool.",
                     );
                 }
 
