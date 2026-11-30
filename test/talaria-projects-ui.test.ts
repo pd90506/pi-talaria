@@ -5,6 +5,7 @@ import {
     cleanUp,
     context,
     lastText,
+    loadTools,
     openApp,
     root,
     say,
@@ -59,6 +60,25 @@ before(async () => {
     app = await openApp(
         scriptedModel((model) => {
             const last = lastText(model as never);
+            const all = JSON.stringify((model as { messages: unknown[] }).messages);
+
+            // A subagent answers at once; "Ask a checker" starts one.
+            if (/You are the subagent \\"/.test(all)) {
+                return fauxAssistantMessage([fauxText("checked")]);
+            }
+
+            if (last.role === "user" && last.text === "Ask a checker") {
+                return fauxAssistantMessage(
+                    [
+                        fauxToolCall("subagent", {
+                            action: "spawn",
+                            name: "checker",
+                            message: "Check.",
+                        }),
+                    ],
+                    { stopReason: "toolUse" },
+                );
+            }
 
             return last.role === "user" && last.text.includes("Post your checklist")
                 ? fauxAssistantMessage(
@@ -750,17 +770,48 @@ test(
                 ["Back to the threads", "Done: resolve this thread", "Open in full view", "More"],
             );
 
-            // ⋯ lists its helpers; it has none.
+            // ⋯ lists its subagents and helpers, running then done; it has none.
             await inPage(
                 `document.querySelector('.talaria-thread-head [aria-label="More"]').click(); return "null"`,
             );
             await until(() => has(".talaria-menu"), "the thread's menu");
-            assert.match(
-                await inPage<string>(
-                    `return JSON.stringify(document.querySelector(".talaria-menu").textContent)`,
-                ),
-                /Helpers and subagents[\s\S]*No helpers yet/,
+            await until(
+                async () =>
+                    /No subagents or helpers yet/.test(
+                        await inPage<string>(
+                            `return JSON.stringify(document.querySelector(".talaria-menu").textContent)`,
+                        ),
+                    ),
+                "no agents in the thread's menu",
             );
+            await inPage(
+                `document.querySelector('.talaria-thread-head [aria-label="More"]').click(); return "null"`,
+            );
+
+            // Once it started a subagent that finished, ⋯ lists it under Done.
+            await loadTools(app, thread.id as unknown as ConversationId, "subagent");
+            await say(app, thread.id as unknown as ConversationId, "Ask a checker");
+            await until(
+                async () =>
+                    (await app.subagents()).some(
+                        (each) => each.id === thread.id && each.name === "checker" && !each.busy,
+                    ),
+                "the checker done",
+            );
+            await inPage(
+                `document.querySelector('.talaria-thread-head [aria-label="More"]').click(); return "null"`,
+            );
+            await until(() => has(".talaria-menu"), "the thread's menu");
+            await until(
+                async () =>
+                    /Running · 0[\s\S]*None running[\s\S]*Done · 1[\s\S]*checker/.test(
+                        await inPage<string>(
+                            `return JSON.stringify(document.querySelector(".talaria-menu").textContent)`,
+                        ),
+                    ),
+                "the checker under Done in the thread's menu",
+            );
+            await shoot("thread-agents-menu");
             assert.doesNotMatch(
                 await inPage<string>(
                     `return JSON.stringify(document.querySelector(".talaria-menu").textContent)`,

@@ -1,8 +1,8 @@
 // Projects' browser module. At the top of the session list: PiP and the projects, newest activity first, each with
 // where it stands and what waits on the person; the sessions of projects leave the list below (a filter turns that
 // off). Beside a project's coordinator or thread: the project, its threads by state, and its memory. A page lists every
-// project and makes new ones. After a handoff from PiP, the tab that showed PiP opens the project. It uses only
-// `pocket`.
+// project and makes new ones. After a handoff from PiP, the tab that showed PiP opens the project. It uses `pocket`,
+// and the app's own `/api/subagents` for a thread's ⋯ menu.
 import { createProjectSettings } from "./settings.js";
 
 export const pocketApi = 2;
@@ -1096,6 +1096,114 @@ export default function setup(pocket) {
     }
 
     /**
+     * In a thread's ⋯ menu: its agent team (helpers it started, sessions of their own) and its subagents, every one,
+     * running ones first, then done ones. Subagents come from the app's `GET /api/subagents` (the subagents board's
+     * list), asked again every few seconds while the menu is open. A helper opens in the panel; a subagent in full view.
+     */
+    function TeamList({ thread, helpers, close }) {
+        const [agents, setAgents] = useState(null);
+
+        useEffect(() => {
+            let live = true;
+
+            const load = () =>
+                // The app's own route, as its tabs call it (the subagents board's list): no module route has it.
+                fetch("/api/subagents", { headers: { "X-Pocket": "1" } })
+                    .then((response) => (response.ok ? response.json() : Promise.reject()))
+                    .then(
+                        (all) => live && setAgents(all.filter((each) => each.id === thread.id)),
+                        () => live && setAgents((was) => was ?? []),
+                    );
+
+            load();
+
+            const timer = setInterval(load, 3000);
+
+            return () => {
+                live = false;
+                clearInterval(timer);
+            };
+        }, [thread.id]);
+
+        const rows = [
+            ...helpers.map((each) => ({
+                key: `h:${each.id}`,
+                name: each.title ?? "Helper",
+                kind: "helper",
+                running: each.busy,
+                note: each.busy ? "working" : each.resolved ? "archived" : "idle",
+                at: 0,
+                open: () => {
+                    close();
+                    view({ thread: thread.id, helper: each.id });
+                },
+            })),
+            ...(agents ?? []).map((each) => ({
+                key: `s:${each.conversationId}`,
+                name: each.name,
+                kind: "subagent",
+                running: each.busy === true || each.waiting === true || each.reporting === true,
+                note:
+                    each.waiting === true
+                        ? "waiting"
+                        : each.busy === true
+                          ? "working"
+                          : each.reporting === true
+                            ? "reporting"
+                            : each.stopped === true
+                              ? "stopped"
+                              : each.failed === true
+                                ? "failed"
+                                : "done",
+                at: Math.max(each.askedAt ?? 0, each.answeredAt ?? 0),
+                open: () => {
+                    close();
+                    pocket.openConversation(each.conversationId);
+                },
+            })),
+        ].sort((a, b) => b.at - a.at);
+        const running = rows.filter((row) => row.running);
+        const finished = rows.filter((row) => !row.running);
+        const row = (each) =>
+            html`<button
+                key=${each.key}
+                type="button"
+                role="menuitem"
+                class=${`talaria-agent ${each.running ? "running" : ""}`}
+                data-kind=${each.kind}
+                onClick=${each.open}
+            >
+                <span class="talaria-agent-dot" aria-hidden="true"></span>
+                <span class="talaria-agent-name">${each.name}</span>
+                <span class="muted small">
+                    ${each.kind === "helper" ? `helper · ${each.note}` : each.note}
+                </span>
+            </button>`;
+
+        if (agents === null && helpers.length === 0) {
+            return html`<div class="talaria-menu-head">Agents</div>
+                <div class="talaria-menu-note muted small">Loading…</div>`;
+        }
+
+        if (rows.length === 0) {
+            return html`<div class="talaria-menu-head">Agents</div>
+                <div class="talaria-menu-note muted small">No subagents or helpers yet.</div>`;
+        }
+
+        return html`<div class="talaria-menu-head">Running · ${running.length}</div>
+            ${
+                running.length === 0
+                    ? html`<div class="talaria-menu-note muted small">None running.</div>`
+                    : running.map(row)
+            }
+            ${
+                finished.length > 0 &&
+                html`<div class="talaria-menu-head">Done · ${finished.length}</div>
+                    ${finished.map(row)}`
+            }`;
+    }
+
+    /**
      * A thread in the Threads panel, as Claude's projects show one: a head with Back, its title, a done check that
      * resolves it, a button that opens it in full view, and a ⋯ menu (reopen it, its helpers; a helper has none); then
      * the thread itself, in a frame of the app (`?frame=thread`): its conversation, and a box to steer it.
@@ -1213,34 +1321,11 @@ export default function setup(pocket) {
                         }
                         ${
                             !helper &&
-                            html`<div class="talaria-menu-head">Helpers and subagents</div>
-                                ${
-                                    helpers.length === 0
-                                        ? html`<div class="talaria-menu-note muted small">
-                                              No helpers yet. Its subagents show in its
-                                              conversation.
-                                          </div>`
-                                        : helpers.map(
-                                              (each) =>
-                                                  html`<button
-                                                      key=${each.id}
-                                                      type="button"
-                                                      role="menuitem"
-                                                      onClick=${() => {
-                                                          setMenu(false);
-                                                          view({
-                                                              thread: thread.id,
-                                                              helper: each.id,
-                                                          });
-                                                      }}
-                                                  >
-                                                      ${each.title ?? "Helper"}
-                                                      <span class="muted small">
-                                                          ${each.resolved ? "archived" : each.busy ? "working" : ""}
-                                                      </span>
-                                                  </button>`,
-                                          )
-                                }`
+                            html`<${TeamList}
+                                thread=${thread}
+                                helpers=${helpers}
+                                close=${() => setMenu(false)}
+                            />`
                         }
                     </div>`
                 }

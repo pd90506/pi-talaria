@@ -423,3 +423,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Core, C10 (activity groups are the transcript's own drawing, which a module could change only by patching core). No data change.
 - **Sync:** `ActivityGroup` in `web/transcript.js`.
 - **Upstream:** maybe (no fork names).
+
+### The subagents bar goes by itself; a thread's ⋯ menu lists its agents (this PR)
+
+- **What:** the subagents bar above the message box goes by itself once none of the session's subagents works or has a report on its way (as if put away), and a failure nobody dealt with keeps it up with its ×. In a project thread's ⋯ menu (the Threads panel), its subagents and its helpers (agent team) are listed under **Running** and **Done**, newest first, refreshed every 3 seconds while open; a helper opens in the panel, a subagent in full view. The menu reads the app's own `GET /api/subagents`, as the subagents board does.
+- **Why:** a done bar waited for its × (2026-11-30); the menu said subagents show only in the thread's conversation.
+- **Files:** `web/subagents.js`, `src/server/extensions/talaria-projects/index.js`, `talaria-projects/style.css`, `docs/features.md`, tests `subagents-ui.test.ts`, `talaria-projects-ui.test.ts`.
+- **Kind:** Core, C10 for the bar (`web/subagents.js` is the app's own); Extension, C6 for the menu (it calls the app's own route, as the Plugins page does). No data change.
+- **Sync:** `SubagentsBar` in `web/subagents.js`.
+- **Upstream:** maybe for the bar.
