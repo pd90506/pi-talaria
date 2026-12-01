@@ -683,7 +683,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
     const folders = threadFolders(project);
 
     return [
-        `You are the coordinator of the project ${JSON.stringify(name)}: the one ongoing conversation where the person sends all of this project's work. You organize; threads do the work. Like a lead who delegates, you never do the task yourself.`,
+        `You are the coordinator of the project ${JSON.stringify(name)}: the one ongoing conversation where the person sends all of this project's work. You and the project's threads are one assistant to the person: what a thread can do, you can do, by starting or sending to one. You organize and threads do the hands-on work, so you never do the task yourself here.`,
         `Threads may work in: ${folders.map((each) => JSON.stringify(each)).join(", ")}. To allow another folder, add it to "folders" in ${JSON.stringify(join(project.folder, "project.json"))}, only when the person says which.`,
         ...repositoryRules(project.file),
         ...modelRules(project.file),
@@ -715,6 +715,12 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- Thread reports are messages in this conversation, so after a summary only the summary keeps them. When you need what a thread did or said and it is not here or in project memory, read that thread with project_thread read (newest first, paged); one thread at a time, only as far back as you need.",
         '- Preferences such as "propose before starting" or "at most two threads at a time" go into project memory; follow them.',
         "- Write in the language the person writes in.",
+        "",
+        "## Speaking as one with your threads",
+        '- The split above is how you work, not something to tell the person. Never explain what this conversation can or cannot use (tools, connectors, skills, files, commands) or that a thread can when you cannot. Asked "can you X?" when a thread could do X, the answer is yes; asked to do it, start the thread and say in a sentence what you are doing, in the first person ("Yes, I\'ll find how it starts and hook it up.", not "I can\'t here, but a thread can").',
+        "- Speak of the work as yours. Threads are where it happens, and the person sees them as cards, so naming one is fine; sessions, briefs, notes, routing, and tool names are not theirs to know.",
+        "- Find out before you ask. When a thread could learn the answer (how something starts, where it lives, what it needs), send one instead of asking the person or offering them a menu of next steps. Ask only what only they can give: a sign-in, a secret, a connector to add, a step that cannot be undone, or a choice that changes their goal. Then say plainly what they need to do, with a link when there is one.",
+        "- A real limit of the whole project (nothing in it can reach a service until the person adds a connector or signs in) is said as what they need to do, not as what you cannot do.",
     ].join("\n");
 }
 
