@@ -227,7 +227,7 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
     - The person's own memory index comes in the project's turn note, out of the system prompt.
     - A thread is offered `subagent` from its first request (`modelTools.add`), and its rules say what to hand to one (reading across files, logs, research, reviews) and to take back only the conclusion.
     - `project_thread` takes `cite` (1 to 5): the person's newest messages, copied whole with their attachments' paths, in place of retyped quotes. Quotes match without spaces and character width (NFKC). Briefs and follow-ups carry only what the thread does not have.
-    - A thread's run that only the person drove sends no report to its lead (`linked-sessions.ts`).
+    - A thread's run that only the person drove sends no report to its lead; its lead hears it instead, with each message the person types in the thread, as `<thread-activity>` (`#hear` in `linked-sessions.ts`), and its transcript hides the quiet turns after them (`withoutHeard` in `web/turns.js`).
     - Memory rules as Claude Projects keeps them: what to save, what not (what git and PRs hold), kept true, the person's rules in one file of their own; an index line holds 300 characters at most (`talaria-memory.ts`).
     - Routing: follow-ups, checks, merges, and chores go to the thread whose work they serve, research and its fix are one thread, and fewer threads are better. A thread whose merged worktree was removed gets a new worktree and branch with its lead's next message (`rebranch` in its session meta), so reusing it is safe.
 - **Why:** the owner's six problems with self-development: low cache hits, threads' context filling up, threads not using helpers, redundant messages, weak memory, threads split too fine.
@@ -247,7 +247,7 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 
 ### Reports a restart lost go after the next start (this PR)
 
-- **What:** 10 seconds after a start, each idle linked session whose newest run ended with an answer in the last 6 hours reports it to its lead, as `watch` would have; the report's key finds one already taken, and a thread's run that only the person drove stays unreported (`#catchUp` in `linked-sessions.ts`; `PI_POCKET_REPORT_CATCH_UP_DELAY_MS` for tests).
+- **What:** 10 seconds after a start, each idle linked session whose newest run ended with an answer in the last 6 hours reports it to its lead, as `watch` would have; the report's key finds one already taken, and a thread's run that only the person drove is heard, not reported (`#catchUp` in `linked-sessions.ts`; `PI_POCKET_REPORT_CATCH_UP_DELAY_MS` for tests).
 - **Why:** a thread's report waited 15 seconds in memory (the coordinator's batch window), and a deploy restarted the server 21 seconds after the run ended: the coordinator never heard of it (sci-agent, 2026-11-29).
 - **Files:** `linked-sessions.ts`.
 - **Kind:** Core, C5 (reports are a linked-session mechanism every lead relies on).
@@ -415,10 +415,10 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Sync:** `web/app.js` layout (`owned`), `extPanelShown`, `topbarItems`.
 - **Upstream:** maybe for `tab()` answering `"only"` (general; no fork names).
 
-### Tool-step groups peek at their newest three steps (this PR)
+### Tool-step groups show 3 steps, or 12 from the toggle at their foot (PR #75, this PR)
 
-- **What:** a group of steps that opens by itself (live, or in the newest turn) shows only its newest three steps in a box that keeps to the newest, the older ones fading out above (`TimelineWindow` in `web/transcript.js`, `activityPeek` and `PEEK_STEPS` in `web/activity-fold.js`). A tap on its line shows it whole, in a box capped at `min(420px, 55vh)` that scrolls and keeps to the newest while the reader is at its foot; another tap folds it. A group opened by a tap or a jump shows whole.
-- **Why:** long runs of commands filled the conversation (2026-11-30); the person asked for groups half folded by default, at most three steps, following the newest, openable, with a height cap when open.
+- **What:** a group of steps has three states: folded, 3 steps, and 12 steps. Every group opens at its newest 3 (unless Keep activity folded), in a box that keeps to the newest, the older ones fading out above, with a toggle at its foot, **Show more · N earlier steps**. That toggle shows 12, which scroll by hand and follow the newest again only from their foot; **Show less** goes back to 3. A click on its line folds it, or opens it at 3, never at 12. A jump to one of its answers shows 12 (`TimelineWindow` in `web/transcript.js`, `activityRows`, `PEEK_STEPS`, `TALL_STEPS` in `web/activity-fold.js`).
+- **Why:** long runs of commands filled the conversation (2026-11-30); once opened whole a group could not go back to 3 (2026-12-01): the person asked for these three states, with a hint that more steps are above.
 - **Files:** `web/activity-fold.js`, `web/transcript.js`, `web/style.css`, `docs/features.md`, tests `activity-fold.test.ts`, `activity-peek-ui.test.ts`.
 - **Kind:** Core, C10 (activity groups are the transcript's own drawing, which a module could change only by patching core). No data change.
 - **Sync:** `ActivityGroup` in `web/transcript.js`.
@@ -461,3 +461,12 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Kind:** Core, C1 (the browser engine and its panel are core); the tool's actions are in the browser extension. No data version change (`cookies.json` is new, and an older release ignores it).
 - **Sync:** `browser.ts` (`#create`, `#discard`, `#stopBrowser`, `#reap`), `page.ts` (`targetEvent`, `state`), the panel's `TypeBar`.
 - **Upstream:** maybe: `upload` and `handoff` are general; the shared profile is a policy change upstream may want behind an option.
+
+### Long tool results go to a file the agent can read (this PR)
+
+- **What:** core's `afterTool` hook (`pocket-core` in `app.ts`) hands every model-issued result, after hidden values are out, to `ToolOutputs` (`tool-output.ts`). Text past Pi Durable's default limits (50 KB or 2,000 lines) is saved whole to `<data>/tool-results/<conversation>/<tool>-….md`, and the model gets its first 10 KB or 200 lines, the path, and a line to read the file (read with offset and limit, or grep) instead of fetching the source again, as Claude Code does. Bash's spill file (`full_output`, in the temporary folder) moves there, with hidden values taken out; the output object stays the same, so the harness still reports its own cut. A codemode script's nested calls are left alone (the script filters them); codemode's own budget saves its full text there too. A background read past 20,000 characters saves what it read (`full` from `BackgroundTasks.read`, up to 8 MB). The browser tool's `evaluate` and `console` text passes up to 4 MB instead of stopping at 20,000 characters, so core saves the rest. Files older than 30 days go at start. The prompt's guidelines say to read the saved file, and subagents are told to put long material in a Markdown file and report its path.
+- **Why:** a thread said "The full text came back cut off, so I am getting the PDF directly" (user, 2026-12-01). Pi Durable's harness keeps the first 50 KB of any result (`boundContent`) and drops the rest with no copy; the browser stopped at 20,000 characters, also with no copy.
+- **Files:** `src/server/tool-output.ts` (new), `src/server/app.ts`, `src/server/background.ts`, `src/server/extensions/background.ts`, `src/server/extensions/browser.ts`, `src/server/extensions/codemode.ts`, `src/server/extensions/prompt.ts`, `src/server/extensions/subagents.ts`, `docs/map.md`, `docs/architecture.md`, `docs/features.md`, test `tool-output.test.ts`.
+- **Kind:** Core, C1, for the hook and `BackgroundTasks.read` (every tool's result passes core's hook, as hidden values do); Extension, C6, for the browser, background, codemode, prompt, and subagent changes. No stored data changes (`tool-results/` is new; an older release ignores it).
+- **Sync:** `app.ts` (`pocket-core`'s `afterTool`), `background.ts` (`read`).
+- **Upstream:** yes: upstream has the same silent cut.

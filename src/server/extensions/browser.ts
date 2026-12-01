@@ -53,7 +53,11 @@ const CHANGING = new Set<Action>([
     "viewport",
     "upload",
 ]);
-const MAX_TEXT = 20_000;
+/**
+ * The most of a script's value or the console the tool gives back: a bound for memory only. Past 50 KB, core saves the
+ * whole text to a file and the model gets its start with the path (`tool-output.ts`).
+ */
+const MAX_TEXT = 4_000_000;
 const MAX_FILES = 20;
 
 /**

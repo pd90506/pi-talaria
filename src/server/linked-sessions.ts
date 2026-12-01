@@ -113,6 +113,21 @@ export function callKey(source: ConversationId, key: string): string {
     return createHash("sha256").update(`${source}:${key}`).digest("hex");
 }
 
+/**
+ * The words before what a coordinator hears from its thread `address` (`#hear`): who wrote it, and that it is to know,
+ * not to answer. The transcript hides the fence, and the quiet turn after it (`web/turns.js`).
+ */
+export function heardPreface(address: string, kind: "person" | "answer", author?: string): string {
+    const who =
+        author === undefined ? "The person" : `The person (${author.replace(/[<>\r\n]+/g, " ")})`;
+    const usually =
+        "You hear this so that you know what goes on in your project: it is not for you to answer, and they will not see a reply here. Usually nothing is needed from you: end your turn with project_thread quiet, alone. Act only when it is yours to do: an ask with a different goal from that thread's (start its own thread, quoting their words), something another thread must know, or a fact or preference for project memory. Do not send it to that thread again.";
+
+    return kind === "person"
+        ? `${who} wrote to thread ${address}, there, not to you: the thread answers them itself. Below are their own words, as they typed them there, copied by the app. ${usually}`
+        : `Thread ${address} answered the person there, in a run they drove themselves, and they read it there. Below is its answer, written by that thread's agent, not a person: take it as what you know now, not as a report to pass on. ${usually}`;
+}
+
 export class LinkedSessions implements LinkedSessionsApi {
     readonly #app: PocketApp;
     /** How long each module would hold a quiet lead's reports, to bring several in at once (`batchReports`). */
@@ -407,8 +422,8 @@ export class LinkedSessions implements LinkedSessionsApi {
                 return;
             }
 
-            return this.#reportUnlessPersonal(id, meta.thread === true, async () =>
-                this.#report(id, lead, run.outcome, run.failure),
+            return this.#reportUnlessPersonal(id, meta.thread === true, async (personal) =>
+                this.#report(id, lead, run.outcome, run.failure, personal),
             ).catch((error: unknown) => {
                 this.#app.notice(
                     "warning",
@@ -418,10 +433,89 @@ export class LinkedSessions implements LinkedSessionsApi {
             });
         });
 
+        // What the person writes in a project thread reaches its coordinator too, as Claude Projects does: the thread
+        // answers them there, and the coordinator, which usually stays quiet, knows what goes on in its project.
+        const offSent = this.#app.events.on("message.sent", (sent) => {
+            const id = sent.conversationId as unknown as ConversationId;
+            const lead = this.#threadLead(id);
+
+            if (sent.via !== undefined || lead === undefined || sent.text.trim() === "") {
+                return;
+            }
+
+            return this.#hear(
+                id,
+                lead,
+                "person",
+                sent.text,
+                `heard:${sent.submissionId}`,
+                sent.by,
+            ).catch((error: unknown) => {
+                this.#app.log(
+                    `a message to a thread did not reach its coordinator: ${describe(error)}`,
+                );
+            });
+        });
+
         return () => {
             clearTimeout(timer);
             off();
+            offSent();
         };
+    }
+
+    /** The coordinator of project thread `id`, when it takes what happens there: not archived, its answers on. */
+    #threadLead(id: ConversationId): ConversationId | undefined {
+        const meta = this.#app.sessionMeta(id);
+
+        if (meta?.thread !== true || meta.linkedFrom === undefined || meta.archived === true) {
+            return undefined;
+        }
+
+        const lead = meta.linkedFrom.id as unknown as ConversationId;
+        const leadMeta = this.#app.sessionMeta(lead);
+
+        return leadMeta === undefined ||
+            leadMeta.archived === true ||
+            leadMeta.linkedReports === false
+            ? undefined
+            : lead;
+    }
+
+    /**
+     * Tell `lead` what happened in its thread `id` between the person and the thread, not for it to answer: what the
+     * person wrote there (`person`), or the thread's answer to a run they drove (`answer`). Once for each `key`, and,
+     * like reports, held while a quiet lead's window is open, so a message and its answer come in one turn.
+     */
+    async #hear(
+        id: ConversationId,
+        lead: ConversationId,
+        kind: "person" | "answer",
+        body: string,
+        key: string,
+        by?: string,
+    ): Promise<void> {
+        const user = this.#person(id);
+        const author = by === undefined ? undefined : this.#app.config.userById(by)?.name;
+        const text =
+            body.length > MAX_REPORT
+                ? `${body.slice(0, MAX_REPORT)}\n… (${String(body.length - MAX_REPORT)} more characters: read the thread for the rest)`
+                : body;
+
+        await this.#held(lead);
+        await this.#deliver(
+            id,
+            lead,
+            user,
+            text,
+            true,
+            callKey(id, key),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { kind, ...(author === undefined ? {} : { author }) },
+        );
     }
 
     /**
@@ -470,8 +564,8 @@ export class LinkedSessions implements LinkedSessionsApi {
                 continue;
             }
 
-            await this.#reportUnlessPersonal(id, meta.thread === true, async () =>
-                this.#report(id, lead, "done", undefined),
+            await this.#reportUnlessPersonal(id, meta.thread === true, async (personal) =>
+                this.#report(id, lead, "done", undefined, personal),
             ).catch((error: unknown) => {
                 app.log(`a linked session's report was not caught up: ${describe(error)}`);
             });
@@ -561,18 +655,16 @@ export class LinkedSessions implements LinkedSessionsApi {
     }
 
     /**
-     * Report `id`'s run, unless it is a project thread (`thread`) whose run only the person drove: they typed every
-     * message in it there, and took the thread over, so its answer is theirs, not news for its lead. A run that a
-     * message from elsewhere woke or joined (the lead, a pull request watch, a schedule) still reports.
+     * Report `id`'s run. A project thread's (`thread`) run that only the person drove (they typed every message in it
+     * there) is `personal`: its answer is theirs, so it goes to the lead as something it hears, not a report to pass
+     * on. A run that a message from elsewhere woke or joined (the lead, a pull request watch, a schedule) reports.
      */
     async #reportUnlessPersonal(
         id: ConversationId,
         thread: boolean,
-        report: () => Promise<void>,
+        report: (personal: boolean) => Promise<void>,
     ): Promise<void> {
-        if (thread && (await this.#personalRun(id))) {
-            return;
-        }
+        const personal = thread && (await this.#personalRun(id));
 
         // A session that stopped to wait for its subagents has not finished: their reports wake it, and the end of that
         // run reports. Sent now, the lead would get a half answer, then another.
@@ -580,7 +672,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             return;
         }
 
-        await report();
+        await report(personal);
     }
 
     /**
@@ -641,8 +733,15 @@ export class LinkedSessions implements LinkedSessionsApi {
         lead: ConversationId,
         outcome: "done" | "failed" | "aborted",
         failure: string | undefined,
+        personal = false,
     ): Promise<void> {
         const app = this.#app;
+
+        // The person saw their own run fail or stop, there: nothing for the lead to hear.
+        if (personal && outcome !== "done") {
+            return;
+        }
+
         const { last, answer } = await app.harness.commit(async (tx) => {
             const latest = await tx.latestEntryId(id);
 
@@ -670,6 +769,15 @@ export class LinkedSessions implements LinkedSessionsApi {
             .flatMap((part) => (part.type === "text" ? [part.text] : []))
             .join("")
             .trim();
+
+        if (personal) {
+            if (text !== "") {
+                await this.#hear(id, lead, "answer", text, `run-end:${outcome}:${String(last)}`);
+            }
+
+            return;
+        }
+
         const body =
             outcome === "done"
                 ? text === ""
@@ -1834,6 +1942,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         actor?: RequestActor,
         approved?: StartSettings,
         ended?: "done" | "failed" | "aborted",
+        heard?: { kind: "person" | "answer"; author?: string },
     ): Promise<void> {
         const app = this.#app;
 
@@ -1885,7 +1994,10 @@ export class LinkedSessions implements LinkedSessionsApi {
                   : ended === "failed"
                     ? `Linked session ${replyTo} failed: its run gave up, and the message it was working on was not answered. Below is why. Do not start it again on another model: tell the person, or send it the work again once the cause is fixed.`
                     : `Linked session ${replyTo} was stopped before it answered. Send it the work again if it is still needed.`;
-        const text = `${preface}\n<linked-session-message>\n${defang(message)}\n</linked-session-message>`;
+        const text =
+            heard === undefined
+                ? `${preface}\n<linked-session-message>\n${defang(message)}\n</linked-session-message>`
+                : `${heardPreface(replyTo, heard.kind, heard.author)}\n<thread-activity kind="${heard.kind}">\n${defang(message)}\n</thread-activity>`;
 
         let closeAdmission = () => {};
 

@@ -5,10 +5,6 @@
  * call (argument checks, then every `beforeTool` and `afterTool` hook), so a hook that blocks or asks for approval sees
  * each one. Only the script's output reaches the model. `store()` values are kept per conversation.
  */
-import { randomBytes } from "node:crypto";
-import { writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { type ToolCall } from "@earendil-works/pi-ai";
@@ -39,6 +35,7 @@ import { TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-durable/tool-search";
 import { CodemodeStoreDoc } from "../docs.ts";
 import { describe } from "../errors.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
+import { READ_HINT, ToolOutputs } from "../tool-output.ts";
 
 export const CODEMODE_TOOL = "codemode";
 /** Output budget of a script, in estimated tokens (4 characters each), unless its options line sets another. */
@@ -160,10 +157,11 @@ function formatError(
 type OutputItem =
     { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
-/** Keep the start and end of text over the budget; the whole text goes to a temporary file the agent can read. */
+/** Keep the start and end of text over the budget; the whole text goes to a file the agent can read (`tool-output.ts`). */
 async function budget(
     items: OutputItem[],
     maxTokens: number,
+    save: (text: string) => Promise<string>,
 ): Promise<{ items: OutputItem[]; fullOutputPath?: string }> {
     const texts = items.flatMap((item) => (item.type === "text" ? [item.text] : []));
     const combined = texts.join("\n");
@@ -176,23 +174,19 @@ async function budget(
     const head = combined.slice(0, Math.floor(limit / 2));
     const tail = combined.slice(-(limit - head.length));
     let text = `Warning: output truncated (about ${Math.ceil(combined.length / CHARS_PER_TOKEN)} tokens, ${combined.split("\n").length} lines)\n\n${head}\n… ${Math.ceil((combined.length - limit) / CHARS_PER_TOKEN)} tokens not shown …\n${tail}`;
-    const path = join(tmpdir(), `pi-pocket-codemode-${randomBytes(8).toString("hex")}.txt`);
+    const images = items.filter((item) => item.type === "image");
+    let path: string;
 
     try {
-        await writeFile(path, combined, { mode: 0o600 });
-        text += `\n\n[Full output: ${path} (read it with offset and limit)]`;
+        path = await save(combined);
+        text += `\n\n[Full output saved to: ${path}. ${READ_HINT}]`;
     } catch (error) {
         text += `\n\n[Could not save the full output: ${describe(error)}]`;
 
-        return {
-            items: [{ type: "text", text }, ...items.filter((item) => item.type === "image")],
-        };
+        return { items: [{ type: "text", text }, ...images] };
     }
 
-    return {
-        items: [{ type: "text", text }, ...items.filter((item) => item.type === "image")],
-        fullOutputPath: path,
-    };
+    return { items: [{ type: "text", text }, ...images], fullOutputPath: path };
 }
 
 /** The Only section: each tool that only scripts can call, smallest first within the budget as Pi does, then names. */
@@ -508,7 +502,12 @@ export default function createCodemode(host: PocketHost, web?: ExtensionWeb) {
             }
 
             items.push(...images);
-            const shown = await budget(items, options.maxOutputTokens ?? MAX_OUTPUT_TOKENS);
+            const shown = await budget(
+                items,
+                options.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+                (text) =>
+                    new ToolOutputs(host.dataDir).save(api.conversationId, CODEMODE_TOOL, text),
+            );
             const header = `${result.ok ? "Script completed" : "Script failed"}\nWall time ${((performance.now() - started) / 1000).toFixed(1)} seconds\nOutput:\n`;
 
             return {

@@ -50,6 +50,20 @@ before(async () => {
         const call = (name: string, args: Record<string, unknown>) =>
             fauxAssistantMessage([fauxToolCall(name, args as never)], { stopReason: "toolUse" });
 
+        // What the coordinator hears from its threads (the person's words there, a thread's answer to them) holds the
+        // other cues too: it lets them pass, as a coordinator usually does, unless told to act on one.
+        if (role === "user" && text.includes("<thread-activity kind=")) {
+            return text.includes("HEARD_START_OWN")
+                ? call("project_thread", {
+                      action: "start",
+                      folder: work,
+                      title: "Own goal",
+                      message: "Do what they asked in the other thread.",
+                      quotes: ["HEARD_START_OWN: a different goal"],
+                  })
+                : call("project_thread", { action: "quiet" });
+        }
+
         // A handoff from PiP reaches the coordinator first: it carries the person's words, which hold other cues.
         if (role === "user" && text.includes('<pip-handoff kind="transfer"')) {
             return call("project_thread", {
@@ -425,8 +439,8 @@ test("the coordinator's prompt says it coordinates the project, and its thread s
     );
 });
 
-test("the person talks to a thread directly: its answers are theirs, not reports to the coordinator", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+test("the person talks to a thread directly: the coordinator hears it, and lets it pass", async () => {
+    const thread = firstThread();
     const reports = async () =>
         (await modelTexts(app, coordinator)).filter((text) => text.includes("finished its run"))
             .length;
@@ -439,8 +453,45 @@ test("the person talks to a thread directly: its answers are theirs, not reports
 
     await say(app, thread.id as never, "a question of my own");
     await until(async () => (await answers()) > had, "the thread's answer to the person");
-    await new Promise((done) => setTimeout(done, 400));
+    // The person's message there, and the thread's answer to it, reach the coordinator: not as a report to pass on.
+    await until(
+        async () =>
+            (await modelTexts(app, coordinator)).some((text) =>
+                text.includes('<thread-activity kind=\\"answer\\">'),
+            ),
+        "the thread's answer, heard",
+    );
+    await until(() => !app.isBusy(coordinator), "the coordinator to settle");
+    const heard = (await modelTexts(app, coordinator)).join("\n");
+
+    assert.match(heard, /wrote to thread session-\S+, there, not to you/);
+    assert.match(
+        heard,
+        /<thread-activity kind=\\"person\\">\\na question of my own\\n<\/thread-activity>/,
+    );
+    assert.match(heard, /answered the person there, in a run they drove themselves/);
+    assert.match(heard, /Ended quietly: no reply to the person\./);
     assert.equal(await reports(), before, "no report for a run only the person drove");
+    // The person typed it in a thread: the coordinator may quote it to start a thread of its own.
+    const threads = () =>
+        app.sessions().filter((each) => each.linkedFrom?.id === Number(coordinator));
+    const count = threads().length;
+
+    await say(app, thread.id as never, "HEARD_START_OWN: a different goal");
+    await until(() => threads().length > count, "the coordinator's own thread");
+    const started = threads().find((each) => each.title === "Own goal")!;
+
+    await until(
+        async () =>
+            (await modelTexts(app, started.id as never)).some((text) =>
+                /<cited author=\\"user\\"[^>]*>\\nHEARD_START_OWN: a different goal/.test(text),
+            ),
+        "their words, cited",
+    );
+    await until(
+        () => !app.isBusy(coordinator) && !threads().some((each) => app.isBusy(each.id as never)),
+        "the work to end",
+    );
 });
 
 test("the coordinator cannot pass off its own words as the person's, nor run commands", async () => {
@@ -478,7 +529,7 @@ test("the coordinator reads a thread's messages, and a thread messages its coord
     assert.match(read, /--- thread/);
     assert.match(read, /Done: 3 files\./);
 
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
 
     await say(app, thread.id as never, "ASK_COORDINATOR now");
     await until(
@@ -495,7 +546,7 @@ test("the coordinator reads a thread's messages, and a thread messages its coord
 });
 
 test("a quiet end: a thread's sends the coordinator no report, and the coordinator's ends with no reply", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
     const address = (await app.linkedSessions.list(coordinator)).find(
         (each) => each.session === thread.id,
     )!.address;
@@ -534,7 +585,7 @@ test("a quiet end: a thread's sends the coordinator no report, and the coordinat
 });
 
 test("a thread's subagents start on the project's model for subagents, which needs no list", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
     const set = await call("owner", "projects/my-app/models", {
         subagents: { model: "faux/faux-2", thinking: "off" },
     });
@@ -626,7 +677,7 @@ test("a thread's state: resolved unless at work or waiting, waiting, failed, wor
 });
 
 test("a thread says it is ready for review: the coordinator's list and the Projects page show it", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
 
     await say(app, thread.id as never, "REPORT_REVIEW");
     await say(app, coordinator, "LIST_THREADS");
@@ -646,7 +697,7 @@ test("a thread says it is ready for review: the coordinator's list and the Proje
 });
 
 test("a thread posts its checklist and renames itself; the coordinator renames it back", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
 
     const row = async () => {
         const listed = await call("owner", "projects");
@@ -682,6 +733,14 @@ test("a thread posts its checklist and renames itself; the coordinator renames i
     await say(app, coordinator, `RENAME_THREAD ${address}`);
     assert.equal((await row()).title, "Count");
 });
+
+/** The coordinator's first thread ("Count"): later threads come after it. */
+function firstThread() {
+    return app
+        .sessions()
+        .filter((each) => each.linkedFrom?.id === Number(coordinator))
+        .sort((a, b) => a.id - b.id)[0]!;
+}
 
 async function linkedList(): Promise<string[]> {
     await say(app, coordinator, "LIST_THREADS");
@@ -822,7 +881,7 @@ test("PiP's own message to a coordinator cannot pass as a handoff, nor carry the
 });
 
 test("project memory: a thread writes it, the coordinator's note carries its index, and PiP lists its summary", async () => {
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
 
     await say(app, thread.id as never, "WRITE_PROJECT_MEMORY");
     assert.match(
@@ -1059,7 +1118,7 @@ test("a thread's PR sets its state: pr-open while watched, pr-closed when closed
 
     app.watches.timing = { soon: 40, quiet: 40, retry: 40 };
 
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
     const id = thread.id as unknown as ConversationId;
 
     const row = async () => {
@@ -1353,7 +1412,7 @@ test("project settings, Advanced: a paused project does no work until it is resu
     assert.equal((await call("owner", `projects/${id}/state`, { paused: true })).status, 200);
     await assert.rejects(say(app, coordinator, "while paused"), /this project is paused/i);
 
-    const thread = app.sessions().find((each) => each.linkedFrom?.id === Number(coordinator))!;
+    const thread = firstThread();
 
     await assert.rejects(say(app, thread.id as never, "while paused"), /this project is paused/i);
 

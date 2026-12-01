@@ -2799,10 +2799,10 @@ kbd {
     padding: calc(6px * var(--space-y)) 0;
 }
 
-/* The box a group's timeline shows in (`TimelineWindow`, transcript.js). Opened whole, it grows to this height and then
- * scrolls; peeking, it is as tall as the newest steps (set inline), the older ones fading out above them. */
+/* The box a group's timeline shows in (`TimelineWindow`, transcript.js): as tall as its newest 3 steps, or 12 from the
+ * toggle at its foot (set inline), the older ones out of sight above. At 3 they fade out at its top; at 12 it scrolls. */
 .timeline-window {
-    max-height: min(420px, 55vh);
+    max-height: min(640px, 70vh);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -2822,6 +2822,41 @@ kbd {
     .timeline-window.peek {
         scroll-behavior: auto;
     }
+}
+
+/* Under the timeline: Show more (to 12 steps) or Show less (back to 3). */
+.timeline-more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: calc(18px + 10px * var(--space-y));
+    border-top: 1px solid var(--hair);
+    color: var(--muted);
+    font-size: 12px;
+    transition:
+        color var(--t-hover) var(--ease-out),
+        background-color var(--t-hover) var(--ease-out);
+}
+
+@media (hover: hover) {
+    .timeline-more:hover {
+        color: var(--text);
+        background: var(--hover);
+    }
+}
+
+.timeline-more:focus-visible {
+    outline-offset: -2px;
+}
+
+.activity > .timeline-more > .chev.down {
+    transform: rotate(90deg);
+}
+
+.activity > .timeline-more > .chev.up {
+    transform: rotate(-90deg);
 }
 
 /* A group that is one thought alone: its words, under the line that names it. */
