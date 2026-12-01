@@ -441,12 +441,15 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         if (error instanceof McpAuthRequiredError) {
             return usesOAuth(server)
                 ? "the server needs sign-in (on the Plugins page), or an API key in an Authorization header"
-                : "the server refused the API key (401): check the key";
+                : "the server refused the API key (401): check the key, or use Sign in instead if the server takes OAuth";
         }
 
         if (error instanceof McpHttpError) {
             if (error.status === 403) {
-                return "the server refused access (403): the key or account lacks rights";
+                // Some servers (Notion's) take only their OAuth sign-in and answer any API key with 403.
+                return usesOAuth(server)
+                    ? "the server refused access (403): the account lacks rights"
+                    : "the server refused the API key (403): it may take only a sign-in (Notion's does), so use Sign in instead";
             }
 
             if (error.status === 429) {

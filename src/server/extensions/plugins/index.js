@@ -23,7 +23,7 @@ const PREVIEW = 4;
 
 /**
  * Remote MCP servers people often add: each a streamable HTTP address. `key` is what an API key server needs instead of
- * a sign-in.
+ * a sign-in; `signInOnly` marks one that refuses API keys and takes only its OAuth sign-in.
  */
 const SUGGESTED = [
     {
@@ -32,6 +32,8 @@ const SUGGESTED = [
         url: "https://mcp.notion.com/mcp",
         description: "Search, read, and update Notion pages and databases",
         by: "Notion",
+        // Notion's hosted server takes only its OAuth sign-in: an integration token (ntn_…) gets 403.
+        signInOnly: true,
     },
     {
         name: "linear",
@@ -143,6 +145,33 @@ function withServer(text, name, entry) {
     }
 
     return JSON.stringify({ mcpServers: servers }, null, 2);
+}
+
+/** Whether this is an http(s) address. */
+function urlOk(url) {
+    try {
+        return ["https:", "http:"].includes(new URL(url).protocol);
+    } catch {
+        return false;
+    }
+}
+
+/** The suggested server at this address, when it is one (whatever name it was added under). */
+function suggestedAt(url) {
+    const bare = (text) =>
+        String(text ?? "")
+            .trim()
+            .replace(/\/+$/, "")
+            .toLowerCase();
+
+    return SUGGESTED.find((each) => bare(each.url) === bare(url));
+}
+
+/** The secret keys (key1…key4) a server's headers use, so they can be freed with it. */
+function keysOf(entry) {
+    const text = JSON.stringify(entry?.headers ?? {});
+
+    return [...new Set([...text.matchAll(/\$\{(key[1-4])\}/g)].map((match) => match[1]))];
 }
 
 /** The servers JSON as stored, and which secret keys are free. */
@@ -530,10 +559,16 @@ export default function (pocket) {
         const { text } = await mcpSettings();
         const all = JSON.parse(text || "{}");
         const servers = all.mcpServers ?? all;
+        const next = { ...servers[name], ...fields };
+        // A key the server no longer uses is freed.
+        const freed = keysOf(servers[name]).filter((key) => !keysOf(next).includes(key));
 
         await app(
             "extension-settings/mcp",
-            { servers: withServer(text, name, { ...servers[name], ...fields }) },
+            {
+                servers: withServer(text, name, next),
+                ...Object.fromEntries(freed.map((key) => [key, null])),
+            },
             "PUT",
         );
         await settled(name, true);
@@ -541,9 +576,41 @@ export default function (pocket) {
 
     async function removeServer(name) {
         const { text } = await mcpSettings();
+        const all = JSON.parse(text || "{}");
+        const freed = keysOf((all.mcpServers ?? all)[name]);
 
-        await app("extension-settings/mcp", { servers: withServer(text, name, null) }, "PUT");
+        await app(
+            "extension-settings/mcp",
+            {
+                servers: withServer(text, name, null),
+                ...Object.fromEntries(freed.map((key) => [key, null])),
+            },
+            "PUT",
+        );
         await settled(name, false);
+    }
+
+    /** Drop a server's API key and sign in with OAuth instead (for one that refused the key). */
+    async function signInInstead(name) {
+        const tab = openTab();
+
+        try {
+            const { text } = await mcpSettings();
+            const all = JSON.parse(text || "{}");
+            const kept = Object.entries((all.mcpServers ?? all)[name]?.headers ?? {}).filter(
+                ([header]) => header.toLowerCase() !== "authorization",
+            );
+
+            await setServer(name, {
+                headers: kept.length > 0 ? Object.fromEntries(kept) : undefined,
+            });
+        } catch (error) {
+            tab?.close();
+
+            throw error;
+        }
+
+        await signIn(pocket, name, tab);
     }
 
     /** Add a server; one that signs in goes to its sign-in at once, in `tab` (opened by the click). */
@@ -1001,6 +1068,18 @@ export default function (pocket) {
                         Sign out
                     </button>`
                 }
+                ${
+                    server.auth !== "oauth" &&
+                    server.state === "error" &&
+                    html`<button
+                        type="button"
+                        class="button primary small"
+                        disabled=${busy}
+                        onClick=${() => act(() => signInInstead(server.name))}
+                    >
+                        Sign in instead
+                    </button>`
+                }
                 <button
                     type="button"
                     class="button small"
@@ -1189,18 +1268,16 @@ export default function (pocket) {
         const [name, setName] = useState(preset?.name ?? "");
         const [url, setUrl] = useState(preset?.url ?? "");
         const [description, setDescription] = useState(preset?.description ?? "");
-        const [useKey, setUseKey] = useState(Boolean(preset?.key));
+        const [keyWanted, setUseKey] = useState(Boolean(preset?.key));
+        // A known server that takes only its sign-in (Notion's): no API key option, whatever its name.
+        const known = urlOk(url) ? suggestedAt(url) : undefined;
+        const signInOnly = Boolean(known?.signInOnly);
+        const useKey = keyWanted && !signInOnly;
         const [key, setKey] = useState("");
         const [busy, setBusy] = useState(false);
         const [error, setError] = useState(null);
         const nameOk = /^[A-Za-z0-9_-]{1,40}$/.test(name);
-        let urlOk = false;
-
-        try {
-            urlOk = ["https:", "http:"].includes(new URL(url).protocol);
-        } catch {
-            urlOk = false;
-        }
+        const addressOk = urlOk(url);
 
         const save = async (event) => {
             event.preventDefault();
@@ -1242,9 +1319,9 @@ export default function (pocket) {
             }
         };
 
-        return html`<form class="plugins-form" onSubmit=${save}>
+        return html`<form class="plugins-form" autocomplete="off" data-1p-ignore onSubmit=${save}>
             <p class="muted small">
-                A remote MCP server (streamable HTTP). Its tools become Pi's, named
+                A remote MCP server (streamable HTTP). Its tools become Pi's, named${" "}
                 <span class="mono">mcp__${name || "name"}__…</span>. One that signs in with OAuth
                 opens its sign-in when you add it.
             </p>
@@ -1272,20 +1349,37 @@ export default function (pocket) {
                 value=${description}
                 onInput=${(event) => setDescription(event.currentTarget.value)}
             />
-            <label class="plugins-check">
-                <input
-                    type="checkbox"
-                    checked=${useKey}
-                    onChange=${(event) => setUseKey(event.currentTarget.checked)}
-                />
-                It takes an API key instead of a sign-in
-            </label>
+            ${
+                signInOnly
+                    ? html`<div class="small muted">
+                          ${known.title} signs in with your ${known.title} account (OAuth). It does
+                          not take an API key or integration token.
+                      </div>`
+                    : html`<label class="plugins-check">
+                          <input
+                              type="checkbox"
+                              checked=${useKey}
+                              onChange=${(event) => setUseKey(event.currentTarget.checked)}
+                          />
+                          <span>It takes an API key instead of a sign-in</span>
+                      </label>`
+            }
             ${
                 useKey &&
+                // A text field drawn as dots, not type="password": password managers (1Password, LastPass,
+                // Bitwarden) would offer to save it as a login.
                 html`<input
-                    class="input"
-                    type="password"
+                    class="input plugins-secret"
+                    type="text"
+                    name="mcp-api-key"
                     autocomplete="off"
+                    autocapitalize="off"
+                    autocorrect="off"
+                    spellcheck=${false}
+                    data-1p-ignore
+                    data-lpignore="true"
+                    data-bwignore
+                    data-form-type="other"
                     placeholder=${preset?.key ? `Paste ${preset.key}` : "API key or token"}
                     value=${key}
                     onInput=${(event) => setKey(event.currentTarget.value)}
@@ -1296,7 +1390,7 @@ export default function (pocket) {
                 <button
                     type="submit"
                     class="button primary"
-                    disabled=${busy || !nameOk || !urlOk || (useKey && !key.trim())}
+                    disabled=${busy || !nameOk || !addressOk || (useKey && !key.trim())}
                 >
                     ${busy ? "Adding…" : useKey ? "Add" : "Add and sign in"}
                 </button>

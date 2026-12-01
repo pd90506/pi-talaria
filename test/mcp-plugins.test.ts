@@ -70,6 +70,11 @@ function mockServer(request: IncomingMessage, response: ServerResponse) {
             return json(404, {});
         }
 
+        // Like Notion's server: an API key (not its own OAuth token) is refused outright.
+        if (request.headers.authorization === "Bearer refused-key") {
+            return json(403, { error: "forbidden" });
+        }
+
         if (request.headers.authorization !== `Bearer ${TOKEN}`) {
             return json(
                 401,
@@ -299,6 +304,35 @@ test("a server that needs OAuth: not signed in, then signed in through the app's
     assert.equal((await call("x/mcp/servers/mock/sign-out", {})).status, 200);
     assert.ok(!existsSync(join(app.dataDir, "x.mcp", "oauth-mock.json")));
     await until(async () => (await servers())[0]?.signedIn === false, "signed out");
+});
+
+test("a server that refuses an API key with 403 says to sign in instead", async () => {
+    const saved = await call(
+        "extension-settings/mcp",
+        {
+            servers: JSON.stringify({
+                mcpServers: {
+                    keyed: {
+                        url: `${mockBase}/mcp`,
+                        headers: { Authorization: "Bearer refused-key" },
+                    },
+                },
+            }),
+        },
+        "PUT",
+    );
+
+    assert.equal(saved.status, 200);
+    await until(
+        async () => (await servers()).find((each) => each.name === "keyed")?.state === "error",
+        "the refused server",
+    );
+
+    const keyed = (await servers()).find((each) => each.name === "keyed")!;
+
+    assert.notEqual(keyed.auth, "oauth");
+    assert.match(keyed.detail, /refused the API key \(403\)/);
+    assert.match(keyed.detail, /Sign in instead/);
 });
 
 test("skills: the page lists them and adds one in Pi's skills folder", async () => {
