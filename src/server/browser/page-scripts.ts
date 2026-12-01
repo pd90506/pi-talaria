@@ -287,3 +287,33 @@ export const DESCRIBE_FUNCTION = String.raw`function () {
 		return String(this);
 	}
 }`;
+
+/**
+ * The file field Pi points at, for an upload: the field itself, the field a label stands for, or the one field inside
+ * (or near) what it points at, such as a styled "Upload" button beside a hidden field. With nothing to point at, the
+ * page's only file field. Hidden fields count: sites often hide the real one. Returns the element, or null.
+ */
+export const FILE_INPUT_SCRIPT = String.raw`((target) => {
+	const fields = (root) => { const found = [...root.querySelectorAll('input[type=file]')]; for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(...fields(el.shadowRoot)); return found; };
+	const text = (each) => (each.getAttribute("aria-label") || each.innerText || each.getAttribute("title") || "").replace(/\s+/g, " ").trim().toLowerCase();
+	let el = null;
+	if (target.ref) el = window.__piPocketRefs?.get(target.ref)?.deref() ?? null;
+	else if (target.selector) el = document.querySelector(target.selector);
+	else if (target.label) {
+		const want = target.label.replace(/\s+/g, " ").trim().toLowerCase();
+		const all = [...document.querySelectorAll('button, label, a, input, [role], [onclick], [tabindex], div, span')];
+		el = all.find((each) => text(each) === want) ?? all.find((each) => text(each).includes(want)) ?? null;
+	} else {
+		const all = fields(document);
+		return all.length === 1 ? all[0] : null;
+	}
+	if (!el) return null;
+	if (el.tagName === "INPUT" && el.type === "file") return el;
+	if (el.tagName === "LABEL" && el.control?.type === "file") return el.control;
+	for (let at = el, depth = 0; at && depth < 4; at = at.parentElement, depth++) {
+		const inside = fields(at);
+		if (inside.length === 1) return inside[0];
+		if (inside.length > 1) return null;
+	}
+	return null;
+})`;

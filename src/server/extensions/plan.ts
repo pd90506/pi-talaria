@@ -44,6 +44,7 @@ const BROWSER_LOOKS = new Set([
     "wait",
     "viewport",
     "hover",
+    "handoff",
 ]);
 
 type ArgsCheck = (args: readonly string[]) => boolean;

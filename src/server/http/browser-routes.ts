@@ -18,6 +18,7 @@ const BROWSER_ACTIONS = new Set([
     "viewport",
     "input",
     "clear",
+    "handback",
 ]);
 
 /** The browser's own failures (none installed, it crashed) are the person's to read, not a server error. */
@@ -121,8 +122,8 @@ export async function browserRoutes(
     await app.conversation(id);
     const body = await readJson<Record<string, unknown>>(request);
 
-    // Typing into, stopping, or clearing a page that is not open opens nothing.
-    if (action === "input" || action === "stop" || action === "clear") {
+    // Typing into, stopping, clearing, or handing back a page that is not open opens nothing.
+    if (action === "input" || action === "stop" || action === "clear" || action === "handback") {
         const page = browsers.page(key);
 
         if (page === undefined) {
@@ -141,6 +142,8 @@ export async function browserRoutes(
 
         if (action === "stop") {
             await page.stop().catch(readable);
+        } else if (action === "handback") {
+            page.setHandoff(undefined);
         } else {
             page.clearLogs();
         }

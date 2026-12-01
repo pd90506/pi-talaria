@@ -5,9 +5,11 @@
  * A call is not replayed after a restart (clicking twice is not harmless), and the page itself does not survive one:
  * its address comes back when it opens again, but not what was typed or clicked on it.
  */
+import { statSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 import { awaitWithContext } from "@earendil-works/chord/context";
 import { type ImageContent, StringEnum, type TextContent } from "@earendil-works/pi-ai";
-import { bool, num, obj, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, num, obj, opt, str } from "@earendil-works/pi-schema";
 import { AgentDoc, defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import type { BrowserPage, LogEntry, Target } from "../browser/page.ts";
 import { displayUrl, normalizeUrl, REMOTE_FILES } from "../browser/urls.ts";
@@ -32,6 +34,8 @@ const ACTIONS = [
     "forward",
     "reload",
     "viewport",
+    "upload",
+    "handoff",
 ] as const;
 
 type Action = (typeof ACTIONS)[number];
@@ -47,12 +51,31 @@ const CHANGING = new Set<Action>([
     "forward",
     "reload",
     "viewport",
+    "upload",
 ]);
 const MAX_TEXT = 20_000;
+const MAX_FILES = 20;
+
+/**
+ * Buttons that send something for good: a click on one waits for the person's yes (`approved`). Words of the button's
+ * own label, in English, as most application, checkout, and sign-up forms say them.
+ */
+const FINAL =
+    /\b(submit|send|pay|purchase|buy|place order|checkout|check out|finish|authorize|delete|withdraw|transfer|donate)\b/i;
+
+/** Whether a click on this control sends something for good, by its label (`button "Submit application"`). */
+export function finalAction(label: string): boolean {
+    const text = /"([^"]*)"/.exec(label)?.[1] ?? "";
+
+    return FINAL.test(text);
+}
 
 const GUIDE = `The browser tool is a real Chromium on this machine. The people in this conversation see its page live in the Browser panel and can use it too: show and test web work there (local dev servers, HTML files on this machine, any site).
 - Start a dev server in the background with bash first (\`nohup npm run dev > /tmp/dev.log 2>&1 &\`), then navigate to it.
-- snapshot gives refs like [e12] for click, type, select, and hover, valid until the next snapshot. screenshot shows the layout; viewport changes the size. After a change, check console for errors.`;
+- snapshot gives refs like [e12] for click, type, select, and hover, valid until the next snapshot. screenshot shows the layout; viewport changes the size. After a change, check console for errors.
+- The browser keeps one profile for every conversation: a site someone signed in to stays signed in. Never type passwords, codes, or other credentials yourself: when a page asks for them (or for a CAPTCHA), use handoff with what to do ("Sign in to Interfolio, then hand the page back") and end your turn; the person does it in the Browser panel and tells you when done.
+- upload puts files from this machine into a file field (ref, selector, or label of the field or its upload button; files are paths).
+- Filling a form for someone (an application, an order): fill it, then stop before the button that sends it. Show them what you filled (screenshot) and ask; click Submit, Pay, Send, and the like only after they said yes in the conversation, with approved: true. Clicks on such buttons are refused without it.`;
 
 function clip(text: string, max = MAX_TEXT): string {
     return text.length > max
@@ -86,7 +109,7 @@ export default function createBrowser(host: PocketHost) {
             {
                 action: StringEnum(ACTIONS, {
                     description:
-                        "navigate (url), snapshot, screenshot, click/hover (ref, selector, label, or x and y), type (text into ref/selector/label, or the focused element), press (key), select (value in a select element), scroll (to ref/selector/label, or by dy), wait (text, selector, or timeoutMs), evaluate (script), console, back, forward, reload, viewport.",
+                        "navigate (url), snapshot, screenshot, click/hover (ref, selector, label, or x and y), type (text into ref/selector/label, or the focused element), press (key), select (value in a select element), scroll (to ref/selector/label, or by dy), wait (text, selector, or timeoutMs), evaluate (script), console, back, forward, reload, viewport, upload (files into a file field: ref/selector/label of it or its button), handoff (text: what the person should do in the page, such as sign in; then end your turn).",
                 }),
                 url: opt(
                     str({
@@ -119,7 +142,7 @@ export default function createBrowser(host: PocketHost) {
                 text: opt(
                     str({
                         description:
-                            "type: the text to type (empty clears the field). wait: text to wait for.",
+                            'type: the text to type (empty clears the field). wait: text to wait for. handoff: what the person should do, such as "Sign in to Interfolio".',
                     }),
                 ),
                 submit: opt(bool({ description: "type: press Enter afterwards." })),
@@ -171,6 +194,18 @@ export default function createBrowser(host: PocketHost) {
                     }),
                 ),
                 clear: opt(bool({ description: "console: clear the lines after reading them." })),
+                files: opt(
+                    arr(str(), {
+                        description:
+                            "upload: paths of files on this machine (relative to the working folder, or absolute).",
+                    }),
+                ),
+                approved: opt(
+                    bool({
+                        description:
+                            "click: the person said yes in the conversation to this final step (Submit, Pay, Send, and the like). Never set it on your own.",
+                    }),
+                ),
             },
             { open: true },
         ),
@@ -187,6 +222,12 @@ export default function createBrowser(host: PocketHost) {
                 context,
             );
             const before = page.logSeq;
+
+            // Pi acting on the page again takes it back from the person.
+            if (CHANGING.has(action) || action === "evaluate") {
+                page.setHandoff(undefined);
+            }
+
             const target: Target = {
                 ...(args.ref === undefined ? {} : { ref: args.ref.replace(/^\[|\]$/g, "") }),
                 ...(args.selector === undefined ? {} : { selector: args.selector }),
@@ -284,6 +325,17 @@ export default function createBrowser(host: PocketHost) {
 
                 case "click": {
                     need(pointed, "a ref, selector, label, or x and y");
+
+                    if (args.approved !== true) {
+                        const found = await run(page.locate(target));
+
+                        if (finalAction(found.label)) {
+                            throw new Error(
+                                `${found.label} looks like it sends something for good. Show the person what you filled (screenshot) and ask first; click it with approved: true only after they said yes, or hand them the page (handoff) to click it themselves.`,
+                            );
+                        }
+                    }
+
                     const clicked = await run(
                         page.click(target, signal === undefined ? {} : { signal }),
                     );
@@ -397,6 +449,43 @@ export default function createBrowser(host: PocketHost) {
 
                     break;
                 }
+
+                case "upload": {
+                    need((args.files?.length ?? 0) > 0, "files");
+
+                    if (workspaceScheme(cwd) !== undefined) {
+                        throw new Error(REMOTE_FILES);
+                    }
+
+                    if (args.files!.length > MAX_FILES) {
+                        throw new Error(`upload takes at most ${MAX_FILES} files at once.`);
+                    }
+
+                    const paths = args.files!.map((file) => {
+                        const path = isAbsolute(file) ? file : resolve(cwd, file);
+                        const stat = statSync(path, { throwIfNoEntry: false });
+
+                        if (stat === undefined || !stat.isFile()) {
+                            throw new Error(`There is no file ${path}.`);
+                        }
+
+                        return path;
+                    });
+                    const uploaded = await run(page.upload(pointed ? target : undefined, paths));
+
+                    lines.push(
+                        `Put ${uploaded.names.length === 0 ? "nothing" : uploaded.names.join(", ")} into the ${uploaded.label}.`,
+                    );
+                    break;
+                }
+
+                case "handoff":
+                    need(args.text !== undefined && args.text.trim() !== "", "text");
+                    page.setHandoff(args.text!.trim().slice(0, 200));
+                    lines.push(
+                        "The Browser panel now asks the person to do this and hand the page back. End your turn: they will tell you when they are done. Do not type into the page meanwhile.",
+                    );
+                    break;
 
                 case "viewport": {
                     const viewport = viewportFrom(args.viewport);

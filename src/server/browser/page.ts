@@ -7,6 +7,7 @@ import { clientHints } from "./identity.ts";
 import { KEYS, keyEvents, parseKeys } from "./keys.ts";
 import {
     DESCRIBE_FUNCTION,
+    FILE_INPUT_SCRIPT,
     FOCUSED_SCRIPT,
     LOCATE_SCRIPT,
     POINT_SCRIPT,
@@ -34,6 +35,8 @@ export type BrowserState = {
     logs: number;
     /** Why the page could not open, or that it crashed. */
     problem?: string;
+    /** Pi handed the page to the people in the conversation, and why: such as "Sign in to Interfolio". */
+    handoff?: string;
 };
 
 export type LogEntry = { seq: number; at: number; level: string; text: string; source?: string };
@@ -156,6 +159,7 @@ export class BrowserPage {
     readonly #session: string;
     readonly #target: string;
     readonly #context: string;
+    readonly #shared: boolean;
     readonly #baseAgent: string;
     readonly #brand: { name: string; version: string } | undefined;
     readonly #changed: () => void;
@@ -186,6 +190,10 @@ export class BrowserPage {
     /** Last time Pi or a person used this page; idle pages close. */
     usedAt = Date.now();
     readonly #popups = new Map<string, NodeJS.Timeout>();
+    /** Waiting for a file chooser a click opens, for an upload. */
+    #chooser: ((backendNodeId: number) => void) | undefined;
+    /** Why Pi handed the page to the people in the conversation, until they hand it back or Pi acts on it again. */
+    #handoff: string | undefined;
     /** Tabs already sent here or closed, until the browser says they are gone: their later updates change nothing. */
     readonly #handled = new Set<string>();
 
@@ -195,6 +203,8 @@ export class BrowserPage {
         session: string;
         target: string;
         context: string;
+        /** The page is a tab of the shared profile, beside other conversations' pages, not alone in its context. */
+        shared?: boolean;
         userAgent: string;
         /** The browser's name and full version: its client hints name them, as its user agent does. */
         brand?: { name: string; version: string };
@@ -207,6 +217,7 @@ export class BrowserPage {
         this.#session = options.session;
         this.#target = options.target;
         this.#context = options.context;
+        this.#shared = options.shared === true;
         this.#baseAgent = options.userAgent;
         this.#brand = options.brand;
         this.#viewport = options.viewport;
@@ -221,6 +232,10 @@ export class BrowserPage {
 
     get contextId(): string {
         return this.#context;
+    }
+
+    get shared(): boolean {
+        return this.#shared;
     }
 
     get closed(): boolean {
@@ -295,7 +310,22 @@ export class BrowserPage {
             errors: this.#errors,
             logs: this.#logSeq,
             ...(this.#crashed ? { problem: "The page crashed. Reload it." } : {}),
+            ...(this.#handoff === undefined ? {} : { handoff: this.#handoff }),
         };
+    }
+
+    get handoff(): string | undefined {
+        return this.#handoff;
+    }
+
+    /** Hand the page to the people in the conversation (a reason), or take it back (undefined). */
+    setHandoff(reason: string | undefined): void {
+        if (reason === this.#handoff) {
+            return;
+        }
+
+        this.#handoff = reason;
+        this.#changed();
     }
 
     // ─── Events ─────────────────────────────────────────────────────────────
@@ -362,6 +392,15 @@ export class BrowserPage {
                 this.#changed();
 
                 return;
+
+            case "Page.fileChooserOpened": {
+                const chosen = this.#chooser;
+
+                this.#chooser = undefined;
+                chosen?.(Number(params.backendNodeId));
+
+                return;
+            }
 
             case "Page.javascriptDialogOpening": {
                 // Nobody can answer a dialog in a headless page, and it would stop the page: accept it, and say so.
@@ -492,9 +531,11 @@ export class BrowserPage {
         }
 
         // Pages the browser prerenders on a site's hint are its guesses, not tabs; and only this page's tabs come here.
+        // In the shared profile other conversations' tabs are there too: only those this page opened are its own.
         if (
             (info.subtype ?? "") !== "" ||
             (info.openerId !== undefined && info.openerId !== this.#target) ||
+            (this.#shared && info.openerId !== this.#target) ||
             this.#handled.has(id)
         ) {
             return;
@@ -1210,6 +1251,81 @@ export class BrowserPage {
 
         await this.#key(key, modifiers);
         await this.#settle(mark, 10_000, options.signal);
+    }
+
+    /**
+     * Put files from this machine into a file field: the one Pi points at (or the only one on the page), or, when what it
+     * points at is a button that opens a file chooser, the field behind that chooser. Returns the field and the names
+     * it now holds.
+     */
+    async upload(
+        target: Target | undefined,
+        files: readonly string[],
+    ): Promise<{ label: string; names: string[] }> {
+        this.usedAt = Date.now();
+        const found = await this.#send("Runtime.evaluate", {
+            expression: `(${FILE_INPUT_SCRIPT})(${JSON.stringify(target ?? {})})`,
+            returnByValue: false,
+        });
+        let objectId = found.result?.subtype === "node" ? String(found.result.objectId) : undefined;
+
+        if (objectId === undefined) {
+            if (target === undefined) {
+                throw new BrowserError(
+                    "The page has no single file field: point at the field or its upload button.",
+                );
+            }
+
+            objectId = await this.#chooseThrough(target);
+        }
+
+        await this.#send("DOM.setFileInputFiles", { files: [...files], objectId });
+        const held = await this.#send("Runtime.callFunctionOn", {
+            objectId,
+            returnByValue: true,
+            functionDeclaration: `function () {
+                const name = (this.labels && this.labels[0] ? this.labels[0].innerText : "") || this.getAttribute("aria-label") || this.name || this.id || "";
+                return { label: "file field" + (name.trim() ? ' "' + name.replace(/\\s+/g, " ").trim().slice(0, 60) + '"' : ""), names: [...this.files].map((file) => file.name) };
+            }`,
+        });
+        const value = held.result?.value as { label?: string; names?: string[] } | undefined;
+
+        return { label: value?.label ?? "the file field", names: value?.names ?? [] };
+    }
+
+    /** Click what opens a file chooser, catch the chooser instead of showing it, and return its field. */
+    async #chooseThrough(target: Target): Promise<string> {
+        const opened = new Promise<number>((done, fail) => {
+            const timer = setTimeout(() => {
+                this.#chooser = undefined;
+                fail(
+                    new BrowserError(
+                        "No file chooser opened: point at the file field or the button that opens it.",
+                    ),
+                );
+            }, 5000);
+
+            this.#chooser = (id) => {
+                clearTimeout(timer);
+                done(id);
+            };
+        });
+
+        opened.catch(() => {});
+        await this.#send("Page.setInterceptFileChooserDialog", { enabled: true });
+
+        try {
+            await this.click(target);
+            const backendNodeId = await opened;
+            const resolved = await this.#send("DOM.resolveNode", { backendNodeId });
+
+            return String(resolved.object?.objectId);
+        } finally {
+            this.#chooser = undefined;
+            await this.#send("Page.setInterceptFileChooserDialog", { enabled: false }).catch(
+                () => {},
+            );
+        }
     }
 
     async select(target: Target, value: string): Promise<string> {
