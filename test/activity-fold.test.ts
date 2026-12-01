@@ -1,5 +1,5 @@
-// Whether an activity group opens (web/activity-fold.js): Appearance's Keep activity folded keeps groups on their one
-// line while they run and in the newest turn, until someone opens one; off, the newest turn's groups open as they did.
+// Whether an activity group opens, and how much of it (web/activity-fold.js): Appearance's Keep activity folded keeps
+// groups on their one line until someone opens one; off, every group opens at its newest 3 steps.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -27,10 +27,10 @@ test("with folding on, a live group in the newest turn stays folded until opened
     assert.equal(activityOpen({ ...live, fold: false, chosen: false }), false);
 });
 
-test("with folding off, the newest turn's groups open as before", () => {
+test("with folding off, every group opens, in the newest turn or earlier", () => {
     assert.equal(activityOpen({ live: true, newest: false, fold: false }), true);
     assert.equal(activityOpen({ live: false, newest: true, fold: false }), true);
-    assert.equal(activityOpen({ live: false, newest: false, fold: false }), false);
+    assert.equal(activityOpen({ live: false, newest: false, fold: false }), true);
 });
 
 test("a lone thought keeps its Show thinking rule, with folding on or off", () => {
@@ -46,19 +46,18 @@ test("a lone thought keeps its Show thinking rule, with folding on or off", () =
     }
 });
 
-test("a group that opened by itself peeks; one opened by hand or a jump shows whole", async () => {
-    const { activityPeek, PEEK_STEPS } = (await import(
+test("an open group shows 3 steps, and 12 only from its foot's toggle", async () => {
+    const { activityRows, PEEK_STEPS, TALL_STEPS } = (await import(
         new URL("../web/activity-fold.js", import.meta.url).href
     )) as {
-        activityPeek: (options: { open: boolean; chosen?: boolean; lone?: unknown }) => boolean;
+        activityRows: (options: { tall?: boolean }) => number;
         PEEK_STEPS: number;
+        TALL_STEPS: number;
     };
 
     assert.equal(PEEK_STEPS, 3);
-    assert.equal(activityPeek({ open: true }), true);
-    assert.equal(activityPeek({ open: true, chosen: true }), false);
-    assert.equal(activityPeek({ open: false }), false);
-    assert.equal(activityPeek({ open: false, chosen: false }), false);
-    // A thought alone shows its words, not a timeline.
-    assert.equal(activityPeek({ open: true, lone: { text: "hmm" } }), false);
+    assert.equal(TALL_STEPS, 12);
+    assert.equal(activityRows({}), 3);
+    assert.equal(activityRows({ tall: false }), 3);
+    assert.equal(activityRows({ tall: true }), 12);
 });
