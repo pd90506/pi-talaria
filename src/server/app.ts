@@ -133,6 +133,7 @@ import { BackgroundTasks } from "./background.ts";
 import { SessionCleanup } from "./session-cleanup.ts";
 import { Shares } from "./share.ts";
 import { CommandEnvs, HiddenValues, wrapEnv } from "./hidden.ts";
+import { ToolOutputs } from "./tool-output.ts";
 import { TurnNotes } from "./turn-notes.ts";
 import { withQuietLimit } from "./deadline.ts";
 import { AppEventBus } from "./app-events.ts";
@@ -444,6 +445,8 @@ export class PocketApp {
     readonly hidden = new HiddenValues((id) =>
         Number(this.rootOf(id as unknown as ConversationId)),
     );
+    /** Tool results too long for the model, saved to files it can read (`tool-output.ts`). */
+    readonly toolOutputs: ToolOutputs;
     /** What extensions add to the environment of each command (`hidden.ts`, `host.commandEnv`). */
     readonly commandEnvs = new CommandEnvs((line) => this.#log(line));
     readonly turnNotes = new TurnNotes(this);
@@ -521,6 +524,10 @@ export class PocketApp {
         this.#home = options.home ?? (process.env.HOME || homedir());
         this.now = options.now ?? Date.now;
         this.dataDir = options.dataDir;
+        this.toolOutputs = new ToolOutputs(options.dataDir, (text, id) =>
+            this.hidden.replace(text, id),
+        );
+        void this.toolOutputs.prune();
         this.defaultCwd = options.defaultCwd;
         this.supervised = options.supervised;
         this.sandbox = options.sandbox;
@@ -852,12 +859,19 @@ export class PocketApp {
                 // Values extensions hide (`host.hide`) leave every tool's result before it is stored.
                 hooks: [
                     hook(ToolTask, {
-                        afterTool: (_call, result, api) => {
+                        afterTool: async (call, result, api) => {
                             // A secret that changed while the tool ran is hidden from its result too.
                             this.secrets.sync();
                             const cleaned = this.hidden.result(result, api.conversationId);
+                            // Then a result too long for the model goes to a file, with hidden values out.
+                            const spilled = await this.toolOutputs.spill(
+                                call,
+                                cleaned,
+                                api.conversationId,
+                            );
+                            const final = spilled ?? cleaned;
 
-                            return cleaned === result ? undefined : cleaned;
+                            return final === result ? undefined : final;
                         },
                     }),
                 ],
