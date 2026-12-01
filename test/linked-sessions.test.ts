@@ -1138,8 +1138,12 @@ test("watch decides at the run's end, with nothing in flight: a lead with its an
     const fake = {
         events: {
             on: (event: string, each: (run: unknown) => unknown) => {
-                assert.equal(event, "run.ended");
-                listener = each;
+                // What the person writes in a project thread is heard too (`message.sent`): not a report.
+                assert.ok(event === "run.ended" || event === "message.sent", event);
+
+                if (event === "run.ended") {
+                    listener = each;
+                }
 
                 return () => {};
             },

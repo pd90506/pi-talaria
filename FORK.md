@@ -227,7 +227,7 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
     - The person's own memory index comes in the project's turn note, out of the system prompt.
     - A thread is offered `subagent` from its first request (`modelTools.add`), and its rules say what to hand to one (reading across files, logs, research, reviews) and to take back only the conclusion.
     - `project_thread` takes `cite` (1 to 5): the person's newest messages, copied whole with their attachments' paths, in place of retyped quotes. Quotes match without spaces and character width (NFKC). Briefs and follow-ups carry only what the thread does not have.
-    - A thread's run that only the person drove sends no report to its lead (`linked-sessions.ts`).
+    - A thread's run that only the person drove sends no report to its lead; its lead hears it instead, with each message the person types in the thread, as `<thread-activity>` (`#hear` in `linked-sessions.ts`), and its transcript hides the quiet turns after them (`withoutHeard` in `web/turns.js`).
     - Memory rules as Claude Projects keeps them: what to save, what not (what git and PRs hold), kept true, the person's rules in one file of their own; an index line holds 300 characters at most (`talaria-memory.ts`).
     - Routing: follow-ups, checks, merges, and chores go to the thread whose work they serve, research and its fix are one thread, and fewer threads are better. A thread whose merged worktree was removed gets a new worktree and branch with its lead's next message (`rebranch` in its session meta), so reusing it is safe.
 - **Why:** the owner's six problems with self-development: low cache hits, threads' context filling up, threads not using helpers, redundant messages, weak memory, threads split too fine.
@@ -247,7 +247,7 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 
 ### Reports a restart lost go after the next start (this PR)
 
-- **What:** 10 seconds after a start, each idle linked session whose newest run ended with an answer in the last 6 hours reports it to its lead, as `watch` would have; the report's key finds one already taken, and a thread's run that only the person drove stays unreported (`#catchUp` in `linked-sessions.ts`; `PI_POCKET_REPORT_CATCH_UP_DELAY_MS` for tests).
+- **What:** 10 seconds after a start, each idle linked session whose newest run ended with an answer in the last 6 hours reports it to its lead, as `watch` would have; the report's key finds one already taken, and a thread's run that only the person drove is heard, not reported (`#catchUp` in `linked-sessions.ts`; `PI_POCKET_REPORT_CATCH_UP_DELAY_MS` for tests).
 - **Why:** a thread's report waited 15 seconds in memory (the coordinator's batch window), and a deploy restarted the server 21 seconds after the run ended: the coordinator never heard of it (sci-agent, 2026-11-29).
 - **Files:** `linked-sessions.ts`.
 - **Kind:** Core, C5 (reports are a linked-session mechanism every lead relies on).
