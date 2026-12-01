@@ -76,6 +76,8 @@ export type ByteRange = { from: number; to: number };
 const MAX_COMMAND = 4000;
 /** How much a read gives Pi, and how much of the end of the output Pi's message holds. */
 const READ_CHARS = 20_000;
+/** How much of what a read passes over it still gives whole (`full`), for a file Pi can read. */
+const FULL_BYTES = 8 * 1024 * 1024;
 const TELL_CHARS = 3000;
 /** How long a message waits, in a session that is idle, for the tasks that end a moment after its own. */
 const GATHER_MS = 2_000;
@@ -1404,7 +1406,8 @@ export class BackgroundTasks {
     }
 
     /**
-     * What a task printed since Pi last read it, up to `READ_CHARS` (the end, when there is more). `pin` keeps the part
+     * What a task printed since Pi last read it, up to `READ_CHARS` (the end, when there is more, with `full` the part
+     * read whole, up to `FULL_BYTES`, for the caller to save where Pi can read it). `pin` keeps the part
      * a call reads, durably: a call run again reads the same part, whatever other reads did since. The end of the part
      * waits while it could be half of a character or of a hidden value, unless the task has ended.
      */
@@ -1412,7 +1415,7 @@ export class BackgroundTasks {
         conversationId: ConversationId,
         id: string,
         pin?: (range: ByteRange) => Promise<ByteRange>,
-    ): Promise<{ item: BackgroundTask; text: string; skipped: number } | undefined> {
+    ): Promise<{ item: BackgroundTask; text: string; skipped: number; full?: string } | undefined> {
         const item = await this.#stored(conversationId, id);
 
         if (item === undefined) {
@@ -1438,13 +1441,15 @@ export class BackgroundTasks {
         }
 
         // What a sweep removed since is skipped, and said so.
-        const start = Math.max(range.from, range.to - READ_CHARS * 4);
+        const start = Math.max(range.from, range.to - FULL_BYTES);
         const { bytes, gone } = this.#span(conversationId, item, start, range.to);
         const head = closingHead(bytes);
         let text = this.#clean(conversationId, bytes.subarray(head).toString());
         let skipped = start - range.from + gone + head;
+        let full: string | undefined;
 
         if (text.length > READ_CHARS) {
+            full = text;
             skipped += Buffer.byteLength(text.slice(0, text.length - READ_CHARS));
             text = text.slice(-READ_CHARS);
         }
@@ -1456,6 +1461,7 @@ export class BackgroundTasks {
             },
             text,
             skipped,
+            ...(full === undefined ? {} : { full }),
         };
     }
 
