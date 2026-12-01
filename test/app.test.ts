@@ -605,7 +605,7 @@ test("the owner turns extensions off and on, and the choice survives a restart",
 
     await app.setExtensionEnabled(owner(), "subagents.ts", true);
     await app.setExtensionEnabled(owner(), "pocket-relay.ts", true);
-    assert.deepEqual(module("subagents.ts").extensions[0]?.tools, ["subagent"]);
+    assert.deepEqual(module("subagents.ts").extensions[0]?.tools, ["subagent", "explore"]);
     assert.ok(app.loader.extensionNames().includes("pocket-relay"));
 
     // Turned on, it stays on after a restart.

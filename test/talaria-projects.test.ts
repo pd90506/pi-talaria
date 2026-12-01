@@ -739,6 +739,18 @@ test("PiP hands a topic to a project: the person's words copied as theirs, which
         /<cited author=\\"user\\"[^>]*>\\nthe export button is broken on Safari/,
     );
 
+    // The thread's report comes first: arriving with READ_PIP, it would be the last message the scripted model reads.
+    await until(
+        async () => {
+            const texts = await modelTexts(app, coordinator);
+            const started = texts.findLastIndex((text) => text.includes("Started thread"));
+
+            return texts.slice(started).some((text) => text.includes("finished its run"));
+        },
+        "the thread's report",
+        30_000,
+    );
+
     // It reads what the person and PiP said before the handoff.
     await say(app, coordinator, "READ_PIP");
     await until(

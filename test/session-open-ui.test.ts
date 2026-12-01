@@ -168,7 +168,19 @@ async function ready(): Promise<void> {
 
 /** Open a new document, losing all tab memory. */
 async function openOn(id: ConversationId, text: string): Promise<void> {
-    await page.navigate(`${base}/s/${id}`);
+    const url = `${base}/s/${id}`;
+
+    // The last test's page may still reload itself for an account change, which can win over this navigation; go again.
+    for (let tries = 0; ; tries++) {
+        await page.navigate(url);
+
+        if ((await inPage<string>(`return JSON.stringify(location.href);`)) === url) {
+            break;
+        }
+
+        assert.ok(tries < 5, `the page would not open ${url}`);
+    }
+
     await until(async () => (await shown(text)).rows, text, 20_000);
     await ready();
 }

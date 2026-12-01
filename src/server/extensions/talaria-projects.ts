@@ -404,14 +404,20 @@ export function projectAt(cwd: string | undefined): ProjectAt | undefined {
     return { id: rel, folder, file: readProjectFile(path) };
 }
 
-/** The last good read of each `project.json`, by path and modification time: the prompt asks on each request. */
-const files = new Map<string, { mtime: number; file: ProjectFile }>();
+/**
+ * The last good read of each `project.json`, by path and version: the prompt asks on each request. A version is the
+ * file's inode, size, and modification time together: two writes close together can share a modification time (Pause,
+ * then Resume at once), and the kept read would then be the old one.
+ */
+const files = new Map<string, { mtime: string; file: ProjectFile }>();
 
 function readProjectFile(path: string): ProjectFile {
-    let mtime = 0;
+    let mtime = "";
 
     try {
-        mtime = statSync(path).mtimeMs;
+        const stat = statSync(path, { bigint: true });
+
+        mtime = `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
     } catch {
         return {};
     }
