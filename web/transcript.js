@@ -2,7 +2,7 @@
 // into one line that opens into a timeline), then Pi's reply, any approval, and the live line while Pi works.
 import { Component } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { activityOpen, activityPeek, PEEK_STEPS } from "./activity-fold.js";
+import { activityOpen, activityRows, PEEK_STEPS } from "./activity-fold.js";
 import {
     noteRevealed,
     onPresentationMode,
@@ -1569,6 +1569,8 @@ const openedGroups = new Map();
  */
 const GROUP_STEPS = 24;
 const wholeGroups = new Map();
+/** Groups shown at 12 steps by the toggle at their foot (or a jump), not 3: `activityRows` in activity-fold.js. */
+const tallGroups = new Map();
 /**
  * The answer a jump asked to see last (`jumpToEntry` in jump.js says so with a `pocket:reveal` event), and when: a group
  * that shows only after the jump moved the rows shown opens when it first draws. Groups already shown hear the event.
@@ -1634,21 +1636,11 @@ function GroupTime({ id, start, end, live }) {
 
 /**
  * Pi's thinking and tool calls between two of its words, as one line: what they did, and how long they took. It opens
- * into a timeline, a line per call, each drawn again only when what it shows changes. Open while it is live or in the
- * newest turn, closed before, unless opened or closed by hand; Appearance's Keep activity folded starts every group
- * closed.
+ * into a timeline, a line per call, each drawn again only when what it shows changes. It starts open at its newest 3
+ * steps (12 from the toggle at its foot), unless folded by hand; Appearance's Keep activity folded starts every group
+ * closed. Its line folds it, or opens it at 3.
  */
-function ActivityGroup({
-    item,
-    live,
-    newest,
-    after,
-    busy,
-    results,
-    slots,
-    approvals,
-    conversationId,
-}) {
+function ActivityGroup({ item, live, after, busy, results, slots, approvals, conversationId }) {
     const id = `${conversationId}:${item.key}`;
     const [, redraw] = useState(0);
     const [fresh] = useState(() => settledFor !== null && settledFor === conversationId);
@@ -1661,6 +1653,7 @@ function ActivityGroup({
         item.anchors.includes(revealing.entryId)
     ) {
         keep(openedGroups, id, true);
+        keep(tallGroups, id, true);
         keep(wholeGroups, id, true);
     }
 
@@ -1677,14 +1670,12 @@ function ActivityGroup({
             streaming: lone.streaming,
             text: lone.block.text,
         },
-        live,
-        newest,
         reading,
         // Appearance's Keep activity folded.
         fold: prefs().foldActivity === true,
     });
-    // Opened by itself, it shows only its newest steps, following them; a click shows it whole (`TimelineWindow`).
-    const peek = activityPeek({ open, chosen: openedGroups.get(id), lone });
+    // Open, it shows its newest 3 steps, or 12 from the toggle at its foot, following the newest (`TimelineWindow`).
+    const rows = activityRows({ tall: tallGroups.get(id) });
     // Calls that failed, said on the line too: folded, "edited 1" alone would read as done. A call someone denied did
     // not fail, nor a script stopped by a denial: its line says who denied it.
     const failed = all.filter((step) => {
@@ -1740,6 +1731,7 @@ function ActivityGroup({
         const reveal = (event) => {
             if (item.anchors.includes(event.detail)) {
                 keep(openedGroups, id, true);
+                keep(tallGroups, id, true);
                 keep(wholeGroups, id, true);
                 redraw((n) => n + 1);
             }
@@ -1763,9 +1755,10 @@ function ActivityGroup({
             data-part="activity-head"
             aria-expanded=${open}
             onClick=${() => {
-                // Peeking, a click shows it whole; whole, it folds; folded, it opens whole.
+                // Open (at 3 steps or 12), a click folds it; folded, it opens at 3.
                 unrolled.current = open ? -Infinity : performance.now();
-                keep(openedGroups, id, peek ? true : !open);
+                keep(openedGroups, id, !open);
+                keep(tallGroups, id, false);
                 redraw((n) => n + 1);
             }}
         >
@@ -1784,8 +1777,16 @@ function ActivityGroup({
         ${
             open &&
             !lone &&
-            html`<${TimelineWindow} peek=${peek} live=${live}><div
-                class=${`timeline ${peek ? "" : unrolling(unrolled)}`}
+            html`<${TimelineWindow}
+                rows=${rows}
+                more=${item.steps.length > PEEK_STEPS}
+                earlier=${item.steps.length - PEEK_STEPS}
+                onToggle=${() => {
+                    keep(tallGroups, id, rows === PEEK_STEPS);
+                    redraw((n) => n + 1);
+                }}
+            ><div
+                class=${`timeline ${unrolling(unrolled)}`}
                 data-part="timeline"
             >
                 ${
@@ -1865,18 +1866,18 @@ function ActivityGroup({
 }
 
 /**
- * The box a group's timeline shows in. Peeking, it is as tall as the newest `PEEK_STEPS` steps and keeps to the newest,
- * the older ones fading out above. Whole, it grows to a height (style.css) and then scrolls, keeping to the newest
- * while someone is at its foot. Steps that grow (a thought being written, a result opened) are measured again.
+ * The box a group's timeline shows in: as tall as its newest `rows` steps (3, or 12 from the toggle at its foot), the
+ * older ones above, faded, out of sight, and its foot's toggle saying how many there are. It keeps to the newest as steps come and grow; at 12 it scrolls by hand too,
+ * and keeps to the newest again only once scrolled back to its foot. At 3 it always shows the newest.
  */
-function TimelineWindow({ peek, live, children }) {
+function TimelineWindow({ rows, more, earlier, onToggle, children }) {
     const box = useRef(null);
-    // Whether the box was scrolled to its foot when its timeline last changed: then it stays there.
-    const atFoot = useRef(live || peek);
-    const state = useRef({ peek });
+    // Whether the box was at its foot when someone last scrolled it: then it follows the newest.
+    const atFoot = useRef(true);
+    const shown = useRef(rows);
     const refit = useRef(null);
 
-    state.current = { peek };
+    shown.current = rows;
 
     useLayoutEffect(() => {
         const element = box.current;
@@ -1887,24 +1888,17 @@ function TimelineWindow({ peek, live, children }) {
         }
 
         const fit = () => {
-            const { peek } = state.current;
+            const steps = timeline.querySelectorAll(":scope > .step");
+            const cut = steps.length > shown.current;
+            // From the top of the newest steps to the timeline's foot (its padding with it).
+            const tall = cut
+                ? timeline.offsetHeight - steps[steps.length - shown.current].offsetTop + 2
+                : 0;
 
-            if (peek) {
-                const steps = timeline.querySelectorAll(":scope > .step");
-                const cut = steps.length > PEEK_STEPS;
-                // From the top of the newest steps to the timeline's foot (its padding with it).
-                const tall = cut
-                    ? timeline.offsetHeight - steps[steps.length - PEEK_STEPS].offsetTop + 2
-                    : 0;
+            element.style.height = cut ? `${tall}px` : "";
+            element.classList.toggle("cut", cut);
 
-                element.style.height = cut ? `${tall}px` : "";
-                element.classList.toggle("cut", cut);
-            } else {
-                element.style.height = "";
-                element.classList.remove("cut");
-            }
-
-            if (peek || atFoot.current) {
+            if (shown.current === PEEK_STEPS || atFoot.current) {
                 element.scrollTop = element.scrollHeight;
             }
         };
@@ -1929,23 +1923,36 @@ function TimelineWindow({ peek, live, children }) {
         };
     }, []);
 
-    // Peeking or whole, measured again as it changes; opened whole from peeking, it stays at the newest.
+    // Measured again on each draw; from 3 to 12 (or back) it starts at the newest.
     useLayoutEffect(() => {
-        if (peek) {
-            atFoot.current = true;
-        }
-
+        atFoot.current = true;
+    }, [rows]);
+    useLayoutEffect(() => {
         refit.current?.();
     });
 
+    const tall = rows !== PEEK_STEPS;
+
     return html`<div
-        ref=${box}
-        class=${`timeline-window ${peek ? "peek" : ""}`}
-        data-part="timeline-window"
-        data-state=${peek ? "peek" : "whole"}
-    >
-        ${children}
-    </div>`;
+            ref=${box}
+            class=${`timeline-window ${tall ? "tall" : "peek"}`}
+            data-part="timeline-window"
+            data-state=${tall ? "tall" : "peek"}
+        >
+            ${children}
+        </div>
+        ${
+            more &&
+            html`<button
+                class="timeline-more"
+                data-part="timeline-more"
+                aria-expanded=${tall}
+                onClick=${onToggle}
+            >
+                <${Icon} name="chevron" size=${12} class=${`chev ${tall ? "up" : "down"}`} />
+                ${tall ? "Show less" : `Show more · ${earlier} earlier ${earlier === 1 ? "step" : "steps"}`}
+            </button>`
+        }`;
 }
 
 /**

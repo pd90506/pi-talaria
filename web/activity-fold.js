@@ -1,6 +1,5 @@
-// Whether an activity group in the conversation shows its timeline. Appearance's Keep activity folded keeps every group
-// on its one line until someone opens it, also while it runs or sits in the newest turn; off, the newest turn's groups
-// open as they come. A jump to one of a group's answers opens it as a click does, and a thought alone in its group keeps
+// Whether an activity group in the conversation shows its timeline, and how much of it. Appearance's Keep activity
+// folded keeps every group on its one line until someone opens it; off, every group opens at its newest 3 steps. A jump to one of a group's answers opens it as a click does, and a thought alone in its group keeps
 // its own rule (its words follow Show thinking). No DOM here, so `test/activity-fold.test.ts` can check it.
 
 /**
@@ -10,7 +9,7 @@
  * undefined leaves it to the rules below. `lone` is the group's only step when that step is a thought, else null.
  * `fold` is Appearance's Keep activity folded.
  */
-export function activityOpen({ chosen, lone, live, newest, reading, fold }) {
+export function activityOpen({ chosen, lone, reading, fold }) {
     // A thought whose words have not come yet (a session opening) stays folded until they have.
     if (lone?.partial === true) {
         return false;
@@ -24,17 +23,16 @@ export function activityOpen({ chosen, lone, live, newest, reading, fold }) {
         return reading === true && lone.streaming !== true && Boolean(lone.text?.trim());
     }
 
-    return fold === true ? false : live === true || newest === true;
+    // Open at its newest 3 steps (`activityRows`), whichever turn it is in, unless Keep activity folded.
+    return fold !== true;
 }
 
-/** How many of a peeking group's newest steps show: the rest scroll out of sight above them. */
+/** How many of an open group's newest steps show: 3 at first, 12 once its foot's toggle asks for more. */
 export const PEEK_STEPS = 3;
+export const TALL_STEPS = 12;
 
 /**
- * Whether an open group peeks: shows only its newest few steps, following the newest, until someone opens it whole.
- * A group that opened by itself (live, or in the newest turn) peeks; one opened by a click or a jump shows whole, in a
- * box of its own that scrolls past a height. A thought alone in its group shows its words as before.
+ * How many steps an open group shows, as `PEEK_STEPS` or `TALL_STEPS`: a group opens at 3 (its line's click, or by
+ * itself) and goes to 12 only from the toggle at its foot (`tall`), or from a jump to one of its answers.
  */
-export function activityPeek({ open, chosen, lone }) {
-    return open === true && chosen === undefined && !lone;
-}
+export const activityRows = ({ tall }) => (tall === true ? TALL_STEPS : PEEK_STEPS);

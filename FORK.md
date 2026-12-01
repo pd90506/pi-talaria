@@ -415,10 +415,10 @@ To send a fork change upstream, make a branch from `upstream/main`, cherry-pick 
 - **Sync:** `web/app.js` layout (`owned`), `extPanelShown`, `topbarItems`.
 - **Upstream:** maybe for `tab()` answering `"only"` (general; no fork names).
 
-### Tool-step groups peek at their newest three steps (this PR)
+### Tool-step groups show 3 steps, or 12 from the toggle at their foot (PR #75, this PR)
 
-- **What:** a group of steps that opens by itself (live, or in the newest turn) shows only its newest three steps in a box that keeps to the newest, the older ones fading out above (`TimelineWindow` in `web/transcript.js`, `activityPeek` and `PEEK_STEPS` in `web/activity-fold.js`). A tap on its line shows it whole, in a box capped at `min(420px, 55vh)` that scrolls and keeps to the newest while the reader is at its foot; another tap folds it. A group opened by a tap or a jump shows whole.
-- **Why:** long runs of commands filled the conversation (2026-11-30); the person asked for groups half folded by default, at most three steps, following the newest, openable, with a height cap when open.
+- **What:** a group of steps has three states: folded, 3 steps, and 12 steps. Every group opens at its newest 3 (unless Keep activity folded), in a box that keeps to the newest, the older ones fading out above, with a toggle at its foot, **Show more · N earlier steps**. That toggle shows 12, which scroll by hand and follow the newest again only from their foot; **Show less** goes back to 3. A click on its line folds it, or opens it at 3, never at 12. A jump to one of its answers shows 12 (`TimelineWindow` in `web/transcript.js`, `activityRows`, `PEEK_STEPS`, `TALL_STEPS` in `web/activity-fold.js`).
+- **Why:** long runs of commands filled the conversation (2026-11-30); once opened whole a group could not go back to 3 (2026-12-01): the person asked for these three states, with a hint that more steps are above.
 - **Files:** `web/activity-fold.js`, `web/transcript.js`, `web/style.css`, `docs/features.md`, tests `activity-fold.test.ts`, `activity-peek-ui.test.ts`.
 - **Kind:** Core, C10 (activity groups are the transcript's own drawing, which a module could change only by patching core). No data change.
 - **Sync:** `ActivityGroup` in `web/transcript.js`.

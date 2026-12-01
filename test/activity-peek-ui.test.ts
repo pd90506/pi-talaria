@@ -1,5 +1,5 @@
-// A group of steps that opens by itself peeks: only its newest three steps show, the timeline kept at the newest; a
-// click on its line shows it whole, in a box that scrolls past a height.
+// A group of steps opens at its newest 3 steps, kept at the newest; the toggle at its foot shows 12, which scroll by hand
+// and follow the newest only from their foot, and Show less goes back to 3. Its line folds it, or opens it at 3.
 import {
     type App,
     cleanUp,
@@ -29,7 +29,7 @@ const chromium = findBrowser();
 const real = {
     skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
 } as const;
-const STEPS = 12;
+const STEPS = 20;
 const notes = join(work, "notes.txt");
 
 // Reads the file STEPS times, one call a turn, then answers.
@@ -146,8 +146,19 @@ const box = `
     });
 `;
 
+const head = `document.querySelector('[data-part="activity"] .activity-head').click(); return "null";`;
+const toggle = `document.querySelector('[data-part="timeline-more"]').click(); return "null";`;
+const toggleText = `return JSON.stringify(document.querySelector('[data-part="timeline-more"]')?.textContent.trim() ?? null)`;
+const state = (want: string | null) =>
+    see(
+        `return JSON.stringify((document.querySelector('[data-part="timeline-window"]')?.dataset.state ?? null) === ${JSON.stringify(want)})`,
+        `the group ${want ?? "folded"}`,
+    );
+// Smooth scrolling and measuring settle.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
+
 test(
-    "a group that opened by itself peeks at its newest three steps; a click shows it whole",
+    "a group opens at 3 steps; its foot's toggle goes to 12 and back; its line folds it or opens it at 3",
     real,
     async () => {
         const id = await newSession(app);
@@ -168,43 +179,66 @@ test(
             `return JSON.stringify(document.querySelectorAll('[data-part="tool-call"][data-status=done]').length === ${STEPS})`,
             "every read done",
         );
-        // Smooth scrolling settles.
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await settle();
 
-        const peeking = await inPage<Box>(box);
+        // By default: open at 3, at the newest, with Show more at its foot.
+        const peek = await inPage<Box>(box);
 
-        assert.equal(peeking.open, true, "the newest turn's group opens by itself");
-        assert.equal(peeking.state, "peek");
-        assert.equal(peeking.cut, true, "older steps fade out above");
-        assert.equal(peeking.steps, STEPS);
-        assert.equal(peeking.seen, 3, "three steps show");
-        assert.equal(peeking.atFoot, true, "kept at the newest");
+        assert.equal(peek.open, true);
+        assert.equal(peek.state, "peek");
+        assert.equal(peek.cut, true, "older steps fade out above");
+        assert.equal(peek.steps, STEPS);
+        assert.equal(peek.seen, 3, "three steps show");
+        assert.equal(peek.atFoot, true, "kept at the newest");
+        assert.equal(await inPage<string>(toggleText), `Show more · ${STEPS - 3} earlier steps`);
         await shot("peek");
 
+        // Show more: 12, at the newest; Show less at its foot.
+        await inPage(toggle);
+        await state("tall");
+        await settle();
+
+        const tall = await inPage<Box>(box);
+
+        assert.equal(tall.seen, 12, "twelve steps show");
+        assert.equal(tall.atFoot, true, "at the newest");
+        assert.equal(await inPage<string>(toggleText), "Show less");
+        await shot("tall");
+
+        // Scrolled up by hand, it stays where it was when the timeline is measured again.
         await inPage(
-            `document.querySelector('[data-part="activity"] .activity-head').click(); return "null";`,
+            `document.querySelector('[data-part="timeline-window"]').scrollTop = 0; return "null";`,
         );
-        await see(
-            `return JSON.stringify(document.querySelector('[data-part="timeline-window"]')?.dataset.state === "whole")`,
-            "the group whole",
+        await settle();
+        await page.setViewport({ ...VIEWPORTS.desktop, width: VIEWPORTS.desktop.width - 120 });
+        await settle();
+        assert.equal(
+            await inPage<number>(
+                `return JSON.stringify(document.querySelector('[data-part="timeline-window"]').scrollTop)`,
+            ),
+            0,
+            "scrolled up by hand, it does not jump to the newest",
         );
+        await page.setViewport(VIEWPORTS.desktop);
 
-        const whole = await inPage<Box>(box);
+        // Show less: back to 3, at the newest.
+        await inPage(toggle);
+        await state("peek");
+        await settle();
+        assert.equal((await inPage<Box>(box)).seen, 3);
 
-        assert.equal(whole.cut, false);
-        assert.ok(whole.seen > 3, `more steps show whole (${whole.seen})`);
-        assert.notEqual(whole.maxHeight, "none", "whole, it scrolls past a height");
-        assert.ok(whole.height <= 420, `no taller than its cap (${whole.height})`);
-        assert.equal(whole.atFoot, true, "opened from peeking, it stays at the newest");
-        await shot("whole");
-
-        // A second click folds it.
-        await inPage(
-            `document.querySelector('[data-part="activity"] .activity-head').click(); return "null";`,
-        );
-        await see(
-            `return JSON.stringify(document.querySelector('[data-part="timeline-window"]') === null)`,
-            "the group folded",
-        );
+        // Its line folds it, from 3 or from 12; folded, it opens at 3, never at 12.
+        await inPage(head);
+        await state(null);
+        await inPage(head);
+        await state("peek");
+        await inPage(toggle);
+        await state("tall");
+        await inPage(head);
+        await state(null);
+        await inPage(head);
+        await state("peek");
+        await settle();
+        assert.equal((await inPage<Box>(box)).seen, 3);
     },
 );
