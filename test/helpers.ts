@@ -25,6 +25,14 @@ process.env.PI_CODING_AGENT_DIR = join(root, "agent");
 // And from the real data folder, for code that reads its default rather than the app's own `dataDir`.
 process.env.PI_POCKET_DIR = join(root, "pocket");
 mkdirSync(process.env.PI_CODING_AGENT_DIR, { recursive: true });
+
+// And from the machine's own provider credentials: an AWS key, say, makes Pi offer every Bedrock model.
+for (const name of Object.keys(process.env)) {
+    if (/^(AWS|ANTHROPIC|AZURE|GOOGLE|GEMINI|VERTEX)_|_(API_KEY|TOKEN)$/.test(name)) {
+        delete process.env[name];
+    }
+}
+
 /** The folder test sessions work in. */
 export const work = join(root, "work");
 mkdirSync(work);

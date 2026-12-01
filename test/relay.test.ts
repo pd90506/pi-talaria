@@ -224,28 +224,33 @@ test("what came is delivered once, also after a restart in the middle", async ()
     assert.match(one.payload, /^event: 1\nchannel: \(chan\)\n\nmessage 1$/);
 });
 
-test("a remove whose files cannot be written says so, as a save does", async () => {
-    const where = folder();
-    const { inbox } = fakeInbox();
-    const first = open(where, inbox);
+test(
+    "a remove whose files cannot be written says so, as a save does",
+    // A read-only folder is still writable for root.
+    { skip: process.getuid?.() === 0 ? "root can write a read-only folder" : false },
+    async () => {
+        const where = folder();
+        const { inbox } = fakeInbox();
+        const first = open(where, inbox);
 
-    first.register(scripted().connector);
-    await first.put(config("mock"));
-    chmodSync(where, 0o500);
+        first.register(scripted().connector);
+        await first.put(config("mock"));
+        chmodSync(where, 0o500);
 
-    try {
-        await assert.rejects(first.remove("c-mock"), /lost at a restart/);
-        await first.stop();
-    } finally {
-        chmodSync(where, 0o700);
-    }
+        try {
+            await assert.rejects(first.remove("c-mock"), /lost at a restart/);
+            await first.stop();
+        } finally {
+            chmodSync(where, 0o700);
+        }
 
-    const second = open(where, inbox);
+        const second = open(where, inbox);
 
-    await second.ready;
-    assert.ok(second.config("c-mock") !== undefined);
-    await second.stop();
-});
+        await second.ready;
+        assert.ok(second.config("c-mock") !== undefined);
+        await second.stop();
+    },
+);
 
 test("bots, messages without a mention, and authors past their limit are not delivered; the owner has no limit", async () => {
     const { inbox, delivered } = fakeInbox();

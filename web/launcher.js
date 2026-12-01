@@ -150,6 +150,13 @@ function actionItems() {
             run: () => openSheet({ type: "settings" }),
         },
         {
+            label: "Name and sign-in",
+            detail: "your name, and how this device is recognized as you",
+            keywords: "account profile display name tailscale sign-in key",
+            icon: "wheel",
+            run: () => openSheet({ type: "settings", section: "account" }),
+        },
+        {
             label: "Appearance",
             detail: "light or dark, text size, thinking, reply speed",
             icon: "palette",

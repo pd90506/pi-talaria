@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import {
     type Api,
     createAssistantMessageEventStream,
@@ -16,6 +16,12 @@ const TUNING: Partial<LimitTuning> = {
     ...{ minWaitMs: 5, resetJitterMs: [0, 0], backoffMs: [30], spacingMs: [30, 30] },
     ...{ maxBackoffMs: 100 * 3_600_000, refuseMs: 300, maxTries: 6 },
 };
+// The gate's timers are unref()'d, so a server can exit while a gate waits. Here nothing else holds the event loop,
+// and without this timer Node would end the file while a test still awaits a gate, cancelling the rest.
+const alive = setInterval(() => {}, 60_000);
+
+after(() => clearInterval(alive));
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const model = (id = "m", provider = "p") =>
     ({ id, provider, api: "anthropic-messages" }) as unknown as Model<Api>;

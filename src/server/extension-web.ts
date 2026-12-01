@@ -307,6 +307,11 @@ interface Options {
 export class ExtensionWebs {
     /** The web part of every module that has one, by module name. */
     readonly #parts = new Map<string, WebPart>();
+    /**
+     * Modules loading again (`web.reload`), and of those, the ones asked again meanwhile: the new version may have read
+     * its settings before a save, so it loads once more.
+     */
+    readonly #reloads = new Map<string, { again: boolean }>();
     /** The installed parts' presentations, compiled once for each change of them (`#notePresentations`). */
     #presentations: EntryPresentations | undefined;
     readonly #options: Options;
@@ -535,19 +540,45 @@ export class ExtensionWebs {
                     throw new Error("web.reload: this server cannot load modules again");
                 }
 
+                const running = this.#reloads.get(part.module);
+
+                // Asked while it loads again (a settings save during a sign-out's reload): once more after it.
+                if (running !== undefined && !part.disposed) {
+                    running.again = true;
+
+                    return;
+                }
+
                 // Never while it loads, and once for each version: what asks again asks a version that went.
                 if (!part.sealed || part.disposed || part.reloading) {
                     return;
                 }
 
                 part.reloading = true;
+                const state = { again: false };
+
+                this.#reloads.set(part.module, state);
                 // After the call that asked returns: a route or a command that asks finishes first.
                 setTimeout(() => {
-                    reload(part.file).catch((error: unknown) =>
-                        this.#options.log?.(
-                            `${part.file}: web.reload failed: ${safeDescribe(error)}`,
-                        ),
-                    );
+                    const run = async () => {
+                        // A few times at most: a version that asks while it loads cannot keep it loading.
+                        for (let times = 0; times < 3 && !this.#closed; times++) {
+                            state.again = false;
+                            await reload(part.file);
+
+                            if (!state.again) {
+                                break;
+                            }
+                        }
+                    };
+
+                    run()
+                        .catch((error: unknown) =>
+                            this.#options.log?.(
+                                `${part.file}: web.reload failed: ${safeDescribe(error)}`,
+                            ),
+                        )
+                        .finally(() => this.#reloads.delete(part.module));
                 }, 0);
             },
             onDispose: (dispose) => {

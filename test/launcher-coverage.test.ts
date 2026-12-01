@@ -30,7 +30,12 @@ test("the launcher has every row of the menu, by name", () => {
         // Settings' rows: `<${SettingsRow} title="Name"`.
         ...[...settings.matchAll(/title="([^"]+)"/g)].map((match) => match[1]),
     ];
-    const missing = names.filter((name) => !launcher.includes(`"${name}`));
+    // Rows that only say how this device is recognized: nothing to do there, and "Name and sign-in" opens them.
+    const shown = new Set<string | undefined>([
+        "Recognized by Tailscale",
+        "Recognized by a sign-in key",
+    ]);
+    const missing = names.filter((name) => !shown.has(name) && !launcher.includes(`"${name}`));
 
     assert.ok(names.includes("Running now") && names.includes("Restart server"));
     assert.deepEqual(missing, [], `the launcher has no action named: ${missing.join(", ")}`);
