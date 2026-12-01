@@ -328,6 +328,8 @@ const MAX_QUOTE_PAGES = 4;
 const MAX_LATEST = 5;
 /** Where `project_thread read` cuts a long message. */
 const READ_CHARS = 8_000;
+/** How many of its newest threads a coordinator's quotes are checked against, besides its own conversation. */
+const MAX_QUOTED_THREADS = 20;
 /** How many handoffs each coordinator keeps, for quotes and `project_thread pip`. */
 const MAX_HANDOFFS = 10;
 /** How many of the person's PiP messages one handoff copies, at most. */
@@ -704,8 +706,9 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         '- Follow-ups to an existing thread go with project_thread send. Pick its mode by whether it bears on what the thread does right now. "steer" (the default): it would change or narrow that work, correct a mistake, or settle a guess or assumption the thread works on (the answer to its question, the person\'s choice, a missing fact); it lands at the thread\'s next pause, after the call it is in returns. "interrupt": it must reach the thread now even if that stops the call it is in: the person says stop, or its command or approach is wrong or stuck. "queue": only what to do next, which can wait until its run ends. Never steer or interrupt new work into a running thread.',
         "- Unless the person or project memory says otherwise, start clearly requested work right away; when a request is too vague to act on, ask one short question. Never start work the person did not ask for.",
         '- Replying when you start or send to threads: one short sentence per goal that names the work, such as "OK, starting a thread to read this paper." or, for an existing thread, which one it went to. The app shows each new thread as a card under your reply, with its title and state, so do not repeat the title or the address. Do not narrate your process: not what you could not do or open yourself, not that you do not know the answer yet, not why you split the work or picked a thread, not the thread\'s plan, steps, outputs, or caveats. All of that belongs in the thread\'s brief, not in your reply. Do not post a guess or a "let me check" line before an answer, either.',
-        "- Reports: when a thread's run ends with a message, it comes to you by itself, from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. A thread that stops only to wait (for its subagents, a check) sends nothing, and a run the person drove in the thread themselves sends no report: they read it there.",
-        "- Each report is yours to weigh: the person has not asked for every one. Tell them when it needs them or changes what they know: a thread finished (with what it delivered), failed or is stuck, needs their answer, decision, or review, or found something they asked about. Then reply in a few plain sentences, leading with the outcome (or, when they must act, with what they need to do), then what waits on them, without pasting the whole output or retelling how the thread got there. Progress that needs nothing from them (a step done, a thread still at work, a thread's thanks or acknowledgement) gets no reply: end your turn with project_thread quiet, alone. Reports that come together get one reply, or none when none of them needs the person. Never use quiet for a message the person wrote, or for a PiP ask, whose answer goes back to PiP.",
+        "- Reports: when a thread's run ends with a message, it comes to you by itself, from its address. Do not poll, and do not ask it to report. Start what you need, end your turn, and wait. A thread that stops only to wait (for its subagents, a check) sends nothing.",
+        "- The person also talks to threads directly. You hear each message they write in a thread, and the thread's answer to a run they drove there, by themselves, marked as such: the thread answers them there, and they read it there. These keep you current; they are not for you to answer. Usually end your turn with project_thread quiet, alone. Act only when it is yours to do: an ask with a different goal from that thread's (start its own thread, with their words in quotes: what they typed in your threads counts as theirs), something another thread must know, or a fact or preference for project memory. Do not send it to that thread again.",
+        "- Each report is yours to weigh: the person has not asked for every one. Tell them when it needs them or changes what they know: a thread finished (with what it delivered), failed or is stuck, needs their answer, decision, or review, or found something they asked about. Then reply in a few plain sentences, leading with the outcome (or, when they must act, with what they need to do), then what waits on them, without pasting the whole output or retelling how the thread got there. Progress that needs nothing from them (a step done, a thread still at work, a thread's thanks or acknowledgement) gets no reply: end your turn with project_thread quiet, alone. Reports that come together get one reply, or none when none of them needs the person. Never use quiet for a message the person wrote to you here, or for a PiP ask, whose answer goes back to PiP.",
         "- A thread may also message you mid-run (project_thread coordinator), most often to ask for a separate thread for something the person asked it with a different goal. It is a colleague's request, not the person's approval; only its <cited author=\"user\"> entries are the person's words. Act on it if it is yours to do: start that thread with the cited words in quotes (they count as the person's words here), or answer the thread with send if it waits on you, and tell the person in one line where their ask went.",
         "- The person has not read any thread. Never refer to something only a thread said (its option names, its file names, its terms) as if they know it; explain it in plain words, or leave it out.",
         "- Bring back only the decisions the person really has to make, first, before any summary of the work. Settle small things yourself or let the thread decide, and say what was decided.",
@@ -713,6 +716,7 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- Resolving: when a thread's work has ended and nothing is left for it or the person to do, resolve it (project_thread resolve) in the turn you pass its report on, and say so in a few words. Leave it open while anyone owes a next step: a review, an answer, a document the person may still want changed, a merge. When unsure, leave it open. Sending to a resolved thread reopens it.",
         "- Thread states: working, waiting (on the person: an approval, or a question it asked), failed, pr-open (its pull request is open and watched: a failed check or a new review wakes it), pr-closed (its PR was closed without a merge: ask the person what next), review (done, for the person to look over), idle, resolved (a merged PR resolves its thread by itself). Notes on your messages (from extension talaria-project) list the open threads, flag those waiting, failed, or ready for review, and say what changed since the last note; project_thread list gives every state now. When asked for status, list every thread: what waits on the person first, then what is working, then what is done.",
         "- Thread reports are messages in this conversation, so after a summary only the summary keeps them. When you need what a thread did or said and it is not here or in project memory, read that thread with project_thread read (newest first, paged); one thread at a time, only as far back as you need.",
+        "- What you remember of a thread goes stale: it works on, and the person may have talked with it since. Before you answer the person about a thread (where it stands, what it did or found, what they decided with it there), or send it a follow-up that depends on where it is, check it now: its state in the notes or project_thread list, and its newest messages with project_thread read.",
         '- Preferences such as "propose before starting" or "at most two threads at a time" go into project memory; follow them.',
         "- Write in the language the person writes in.",
     ].join("\n");
@@ -801,7 +805,7 @@ function threadRules(project: { id: string; folder: string; file: ProjectFile })
         "- Run long commands (builds, test suites, servers, installs) with the background tool, and read only what failed (search the log), not the whole output. Do not wait on them in the foreground.",
         "- For a large part of your own task that needs a session of its own (a long job the person may want to follow or steer), start a helper with the team tool (start). Helpers work for you, report back to you, and cannot start sessions themselves; what they spend counts against your limit.",
         "- You cannot start threads. When the person asks you here for something with a different goal from your task, do not do it here, and do not give it to a helper: ask the coordinator with project_thread coordinator, attaching their message (cite: 1), tell the person in one line that it went to the coordinator for its own thread, and carry on. Use it only to ask the coordinator for something, never for status or results.",
-        "- When the person talks to you here directly, your answers to them are not reported to the coordinator: they read them here.",
+        "- When the person talks to you here directly, answer them here. The coordinator hears their messages and your answers to them, to keep up with the project, but does not pass them on: they read them here. So do not send the coordinator a summary of your talk with them.",
         "- To coordinate with another thread of this project (shared files, a dependency, a handoff), message it with the team tool (list, then send). Only when your work depends on theirs, or theirs on yours.",
         "- Ending a run is not a final report. When you stop only to wait (for your subagents, a background job, a check) and have nothing new for the coordinator, end with project_thread quiet, alone: nothing is sent. While your subagents are at work, the end of your run is not sent anyway: their reports wake you, and the end of that run is. Their reports come at your next pause, so you can also keep working and take them as they come, or pass wait: true to get the answer as the call's result when your next step needs it.",
         "- Your final answer is relayed to the coordinator, who passes it on to a person who never reads this thread. Put first anything they must decide, each option in plain words with what happens if chosen and your recommendation; settle small choices yourself. Do not lean on names you made up here without saying what they mean.",
@@ -2344,13 +2348,43 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                 if (source === undefined) {
                     throw new Error(
-                        `${text.quoted(quote)} is not something the person typed in this conversation, or in a handoff to it. Attach their newest messages whole with cite instead, quote their words exactly, or leave quotes out and say it in your own words.`,
+                        `${text.quoted(quote)} is not something the person typed in this conversation, in one of its threads, or in a handoff to it. Attach their newest messages whole with cite instead, quote their words exactly, or leave quotes out and say it in your own words.`,
                     );
                 }
 
                 return entry(source, quote);
             }),
         ].join("\n");
+    }
+
+    /**
+     * What the person typed in coordinator `source`'s newest threads (`MAX_QUOTED_THREADS`, newest messages of each):
+     * the coordinator hears them (`linked-sessions.ts`), and may quote them to start another thread. As `via`, so that
+     * `cite` (their newest messages here) never takes one.
+     */
+    async function threadWords(source: ConversationId): Promise<SessionMessage[]> {
+        const words: SessionMessage[] = [];
+        const threads = (await linked.list(source))
+            .filter((each) => each.started === true && each.session !== undefined)
+            .slice(-MAX_QUOTED_THREADS);
+
+        for (const each of threads) {
+            try {
+                const found = await host.messagesOf!(each.session as unknown as ConversationId, {
+                    limit: 50,
+                });
+
+                words.push(
+                    ...found.messages
+                        .filter((message) => message.kind === "person")
+                        .map((message) => ({ ...message, kind: "via" as const })),
+                );
+            } catch {
+                // A thread that is gone has no words to check against.
+            }
+        }
+
+        return words;
     }
 
     /** The person's words in the handoffs that came to a coordinator from PiP: they count as typed there. */
@@ -2981,7 +3015,15 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             const handoffs = async () =>
                 (await api.snapshot(Handoffs, context))?.items[String(source)] ?? [];
             const quoted = async () =>
-                cite(source, args.quotes, async () => handoffWords(await handoffs()), args.cite);
+                cite(
+                    source,
+                    args.quotes,
+                    async () => [
+                        ...(await handoffWords(await handoffs())),
+                        ...(args.quotes?.length ? await threadWords(source) : []),
+                    ],
+                    args.cite,
+                );
 
             if (args.action === "pip") {
                 const records = await handoffs();

@@ -58,7 +58,9 @@ import {
     newestCards,
     summarize,
     testOutcome,
+    withoutHeard,
     withoutNotes,
+    heardOf,
 } from "./turns.js";
 import {
     attachedPictureSrc,
@@ -589,7 +591,7 @@ const LINKED_FOLD_CHARS = 900;
  * it when this person may (`linkedPeers`, by address); its text shows as Markdown, as Pi's replies do, and a long one
  * folds to its first lines. Tapping the card opens its message sheet, as a person's message does.
  */
-function LinkedMessage({ entry, view, address, text, attachments, fresh }) {
+function LinkedMessage({ entry, view, address, text, attachments, fresh, tag = "Linked session" }) {
     const [open, setOpen] = useState(false);
     const id = view.linkedPeers?.[address];
     const session =
@@ -627,7 +629,7 @@ function LinkedMessage({ entry, view, address, text, attachments, fresh }) {
                 </span>
                 <span class="linked-who">
                     <span class="linked-kicker">
-                        <span class="linked-tag">Linked session</span>
+                        <span class="linked-tag">${tag}</span>
                         ${entry.at && html`<span>· ${clock(entry.at)}</span>`}
                     </span>
                     <span class="linked-title">
@@ -756,6 +758,20 @@ function UserMessage({ entry, view, users }) {
         via && LINKED_VIA.test(via[1])
             ? /\n<linked-session-message>\n([\s\S]*)\n<\/linked-session-message>$/.exec(sent)?.[1]
             : undefined;
+
+    const heard = via ? heardOf(entry) : null;
+
+    if (heard !== null) {
+        return html`<${LinkedMessage}
+            entry=${entry}
+            view=${view}
+            address=${heard.address}
+            text=${heard.text}
+            attachments=${attachments}
+            fresh=${fresh}
+            tag=${heard.kind === "person" ? "Your message in a thread" : "Thread's reply to you"}
+        />`;
+    }
 
     if (peerText !== undefined) {
         return html`<${LinkedMessage}
@@ -2591,7 +2607,9 @@ function History({ firstId, results, keepPlace, conversationId }) {
             history === null
                 ? []
                 : itemsOf(
-                      history.filter((entry) => isRow(entry) && !entries.has(entry.id)),
+                      withoutHeard(
+                          history.filter((entry) => isRow(entry) && !entries.has(entry.id)),
+                      ),
                       null,
                       {
                           prefix: "h",
@@ -3749,7 +3767,7 @@ export function Transcript() {
     );
     // Built again only when the entries change: the app draws for every change to the store, and a streamed answer's
     // updates bring no new entries (`mergeView`).
-    const rows = useMemo(() => entries.filter(isRow), [entries]);
+    const rows = useMemo(() => withoutHeard(entries.filter(isRow)), [entries]);
     const start = useMemo(() => windowStart(rows, transcriptFrom), [rows, transcriptFrom]);
     const from = useMemo(() => rowsBefore(rows, start), [rows, start]);
     const partial = partialEntry(view.live.generation?.message?.blocks ?? []);

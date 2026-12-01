@@ -355,6 +355,73 @@ export function summarize(steps, thinking) {
 export const isInlineCall = (block) =>
     block.name === "artifact_inline" || (block.name === "artifact" && block.args?.inline === true);
 
+/**
+ * What a project's coordinator heard from one of its threads (`heardPreface` in `src/server/linked-sessions.ts`): the
+ * person's message there (`person`), or the thread's answer to them (`answer`). Null for any other row.
+ */
+export function heardOf(entry) {
+    if (entry?.kind !== "user" || typeof entry.text !== "string") {
+        return null;
+    }
+
+    const match =
+        /^\[via linked session (\S+)\] [\s\S]*?\n<thread-activity kind="(person|answer)">\n([\s\S]*)\n<\/thread-activity>$/.exec(
+            entry.text,
+        );
+
+    return match ? { address: match[1], kind: match[2], text: match[3] } : null;
+}
+
+/** Whether Pi's answer only ended its turn quietly (`project_thread quiet`), with nothing to show. */
+const quietOnly = (entry) =>
+    entry.kind === "assistant" &&
+    entry.blocks.some((block) => block.type === "toolCall") &&
+    entry.blocks.every(
+        (block) =>
+            block.type === "thinking" ||
+            (block.type === "text" && block.text.trim() === "") ||
+            (block.type === "toolCall" &&
+                block.name === "project_thread" &&
+                block.args?.action === "quiet"),
+    );
+
+/**
+ * The rows without what a coordinator heard from its threads and let pass: as in Claude Projects, the project's chat
+ * shows only what the person and the coordinator said to each other. A heard message stays when the coordinator's
+ * answers after it did something (spoke, or called another tool), so that what they did has its cause; until it
+ * answers, it is hidden.
+ */
+export function withoutHeard(rows) {
+    if (!rows.some((row) => heardOf(row) !== null)) {
+        return rows;
+    }
+
+    const kept = [];
+
+    for (let index = 0; index < rows.length; index++) {
+        if (heardOf(rows[index]) === null) {
+            kept.push(rows[index]);
+            continue;
+        }
+
+        let end = index + 1;
+
+        while (end < rows.length && rows[end].kind === "assistant") {
+            end++;
+        }
+
+        const answers = rows.slice(index + 1, end);
+
+        if (answers.every(quietOnly)) {
+            index = end - 1;
+        } else {
+            kept.push(rows[index]);
+        }
+    }
+
+    return kept;
+}
+
 /** Words worth showing: a model can send an empty or blank text block between its calls. */
 export const says = (block) => block.type === "text" && block.text.trim() !== "";
 

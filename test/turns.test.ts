@@ -29,6 +29,8 @@ type Turns = {
     ) => Items;
     setCallCard: (card: (tool: string, args: Record<string, unknown>) => unknown) => void;
     newestCards: (entries: Entry[]) => Set<string>;
+    withoutHeard: (rows: Entry[]) => Entry[];
+    heardOf: (entry: Entry) => { address: string; kind: string; text: string } | null;
 };
 
 // A plain ES module of the web app's: a path the type checker does not follow, as it has no types of its own.
@@ -207,4 +209,80 @@ test("a module's card shows at the newest call of its kind; the calls before sta
     } finally {
         turns.setCallCard(() => undefined);
     }
+});
+
+test("a coordinator's chat leaves out what it heard from a thread and let pass", () => {
+    const heard = (id: number, kind: string, words: string): Entry => ({
+        id,
+        kind: "user",
+        text: `[via linked session session-1] The person wrote to thread session-1, there.\n<thread-activity kind="${kind}">\n${words}\n</thread-activity>`,
+    });
+    const quiet = (id: number): Entry => ({
+        id,
+        kind: "assistant",
+        stopReason: "toolUse",
+        blocks: [
+            { type: "thinking", text: "nothing for me" },
+            { type: "toolCall", id: `q${id}`, name: "project_thread", args: { action: "quiet" } },
+        ],
+    });
+    const person: Entry = { id: 1, kind: "user", text: "hello" };
+    const answer: Entry = {
+        id: 2,
+        kind: "assistant",
+        stopReason: "stop",
+        blocks: [{ type: "text", text: "Hi." }],
+    };
+
+    assert.deepEqual(turns.heardOf(heard(3, "person", "a\nb")), {
+        address: "session-1",
+        kind: "person",
+        text: "a\nb",
+    });
+    assert.equal(turns.heardOf(person), null);
+    // Someone typing the fence themselves has no [via linked session …] label.
+    assert.equal(
+        turns.heardOf({
+            id: 9,
+            kind: "user",
+            text: '<thread-activity kind="person">\nx\n</thread-activity>',
+        }),
+        null,
+    );
+
+    // Let pass (a quiet turn), or not answered yet: out, with its quiet turn.
+    const rows = [
+        person,
+        answer,
+        heard(3, "person", "q"),
+        quiet(4),
+        heard(5, "answer", "a"),
+        quiet(6),
+    ];
+
+    assert.deepEqual(
+        turns.withoutHeard(rows).map((each) => each.id),
+        [1, 2],
+    );
+    assert.deepEqual(
+        turns.withoutHeard([person, heard(3, "person", "q")]).map((each) => each.id),
+        [1],
+    );
+
+    // The coordinator acted on it: it stays, with what it did.
+    const acted: Entry = {
+        id: 4,
+        kind: "assistant",
+        stopReason: "toolUse",
+        blocks: [{ type: "toolCall", id: "s", name: "project_thread", args: { action: "start" } }],
+    };
+
+    assert.deepEqual(
+        turns.withoutHeard([person, heard(3, "person", "q"), acted]).map((each) => each.id),
+        [1, 3, 4],
+    );
+    // Nothing heard: the same list.
+    const plain = rows.slice(0, 2);
+
+    assert.equal(turns.withoutHeard(plain), plain);
 });
