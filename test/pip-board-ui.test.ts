@@ -257,7 +257,8 @@ test("Board: the ways in open it, and Back, Alt+A, and its × close it", real, a
     await type(BOARD_BOX, "");
     await page.evaluate(`${PIP}.closePip()`);
     await backTo(background, "the session");
-    assert.equal(await inPage(`document.querySelector('.pane .composer textarea').value`), "");
+    // The session's own box comes back with the session: wait for it, then it is empty.
+    await see(`document.querySelector('${BOX}')?.value === ''`, "the session's box, empty");
 
     // A notification's link, from a fresh tab at home.
     await page.navigate(`${base}/?pip=1`);
@@ -276,7 +277,7 @@ test("Board: the session under it stays marked open, and is where it closes to",
     assert.equal(await markedOpen(), Number(background));
 
     // Kept on PiP's history entry: through a reload, and back to it from another session.
-    await page.evaluate(`location.reload()`);
+    await page.reload();
     await boarded("PiP after a reload");
     await see(`document.querySelector('.sidebar .session-row') !== null`, "the list");
     assert.equal(await markedOpen(), Number(background));
@@ -348,7 +349,7 @@ test("Phones: × closes past the Files tile, and PiP opens again without it", re
     await page.evaluate(`sessionStorage.setItem('pocket.files', '1')`);
 
     for (const when of ["the update's reload", "another reload"]) {
-        await page.evaluate(`location.reload()`);
+        await page.reload();
         await boarded(`PiP after ${when}`);
         await settle();
         assert.equal(await inPage(`${STORE}.store.state.filesOpen`), false, when);
@@ -454,6 +455,9 @@ test("A session PiP's answer names shows as a card that opens it", real, async (
             document.querySelector('.pane .pip-card-title')?.textContent !== ''`,
         "one card, for the session that is there",
     );
+    // A click goes where the card is drawn: wait until PiP's answer stops moving the conversation under it.
+    await see(`!${STORE}.store.state.view.live.busy`, "PiP done");
+    await settle();
     await page.click({ selector: ".pane .pip-card" });
     await backTo(background, "the card opens its session");
 });
@@ -678,7 +682,7 @@ test("A queued message's Edit during a send: kept through a reload or a move", r
         await see(`window.reached`, "on the server, its answer lost");
         await edit(true);
         await see(`Object.keys(localStorage).some((key) => key.includes(':takenBack.'))`, "kept");
-        await page.evaluate(`location.reload()`);
+        await page.reload();
         await see(`${STORE}.store.state.streamId`, "loaded again");
         await back("hello", "only the words of the send");
         await page.press("Enter");
@@ -712,7 +716,12 @@ test("A queued message's Edit during a send: kept through a reload or a move", r
             storage.set = (key, value) => {
                 if (key.startsWith('takenBack.') && value !== null) {
                     storage.set = set;
-                    setTimeout(() => document.querySelector('.pane .send-button').click());
+                    const kept = set(key, value);
+
+                    // At once, before the box can take it back: a timer could come after that.
+                    document.querySelector('.pane .send-button').click();
+
+                    return kept;
                 }
 
                 return set(key, value);

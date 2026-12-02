@@ -937,12 +937,17 @@ export function Composer() {
             box.current?.setSelectionRange(at, at);
         });
     }, [conversationId, sending, takenBack, request]);
+    // Also once the person is known: a session the device kept can show before `/api/me` answers, and until then the
+    // person's storage reads nothing, so the box would stay empty with its draft still kept.
+    const person = store.state.me?.id;
+
     useEffect(() => {
         const draft = drafts.get(conversationId);
 
         dictation.stop(true);
         setText(draft);
         setCaret(draft.length);
+        setFiles(loadAttached(conversationId));
         setPastes(loadPastes(conversationId));
         keepPieces(loadPieces(conversationId), conversationId, draft);
         removed.current = [];
@@ -950,7 +955,7 @@ export function Composer() {
         setStrips(loadStrips(conversationId));
         setBrowsing(null);
         setSearching(false);
-    }, [conversationId]);
+    }, [conversationId, person]);
     // A session opens with the caret in its message box, ready to type: not on a touch screen, where the keyboard would
     // come up over the conversation, nor after an Alt shortcut on an Apple keyboard (`openingByAlt`), nor while another
     // text field has the focus (the docked chat a mention opened, the session search): words typed there stay there.
