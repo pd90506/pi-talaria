@@ -338,7 +338,10 @@ function CodedText({ text }) {
 
 /** A subagent's report: who, whether it answered or failed, and what it said. */
 function Report({ report, view, fresh }) {
-    const [, name, verb, after, text] = report;
+    const [, name, verb, after, written] = report;
+    // An answer comes fenced as data (`formatSubagentAnswer`): the card shows what is inside.
+    const fenced = /^\s*<subagent-report>\n([\s\S]*)\n<\/subagent-report>\s*$/.exec(written);
+    const text = fenced ? fenced[1] : written;
     const child = view.subagents.find((agent) => agent.name === name);
     // One that did not answer says why: "failed: Bad request", "stalled again: no progress for 1 h…". Its words
     // before the colon stay in its head ("stopped by Pi Pocket").

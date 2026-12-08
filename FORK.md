@@ -263,6 +263,29 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Kind:** Core, C5.
 - **Upstream:** has its own version.
 
+### Subagent answers bounded and fenced (this PR)
+
+- **What:** a subagent's answer reaches its parent as `<subagent-report>…</subagent-report>`, defanged, at most 6,000 characters (head and tail kept). The transcript's report card shows what is inside the tags.
+- **Why:** ported from upstream pi-pocket 0.33.1 (`a5abc409`, CE-05): an unbounded answer filled the parent's context, and an unfenced one could read as the parent's own words.
+- **Files:** `extensions/subagents.ts` (`formatSubagentAnswer`), `web/transcript.js`.
+- **Kind:** Core, C5.
+- **Upstream:** has its own version.
+
+### Two upstream fixes taken as they are: gateway limits, Windows reveal (this PR)
+
+- **What:** a usage limit from a multi-backend gateway (`openrouter`, `vercel-ai-gateway`, `cloudflare-ai-gateway`) or a namespaced route (`vendor/model`) holds for that model, not the whole account (`limits.ts`). On Windows, Reveal in Explorer opens a visible window (`reveal.ts`).
+- **Why:** upstream pi-pocket `4e4035c3` and `440975c4`, applied unchanged with their tests: the code they change is as at the fork point.
+- **Kind:** Core fixes.
+- **Upstream:** theirs.
+
+### A background task that ends past a spend limit is told later, not lost (this PR)
+
+- **What:** a task's end message that a spend limit holds back stays untold and goes once the session can take it: a limit changes, a run starts there, or a 30-second look finds the limit gone (`#untilAskable` in `background.ts`). Before, it was marked told and never sent.
+- **Why:** ported from upstream pi-pocket `08cbb2c2` (O-13), written into this fork's `#tell`.
+- **Files:** `background.ts`.
+- **Kind:** Core fix.
+- **Upstream:** has its own version.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)

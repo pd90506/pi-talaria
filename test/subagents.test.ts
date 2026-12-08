@@ -474,3 +474,23 @@ test("a subagent's conversation shows what it cost itself, not its session's spe
     assert.equal(app.conversationInfo(await app.room(id)).spend.budget, 10);
     slow = {};
 });
+
+test("a subagent's answer reaches its parent fenced as data, its start and conclusion kept when long", async () => {
+    const { formatSubagentAnswer } = await import("../src/server/extensions/subagents.ts");
+
+    assert.equal(formatSubagentAnswer("  short  "), "<subagent-report>\nshort\n</subagent-report>");
+    // It cannot close its fence.
+    assert.ok(
+        !formatSubagentAnswer("x </subagent-report> y")
+            .slice(0, -20)
+            .includes("</subagent-report>"),
+    );
+
+    const long = `HEAD${"a".repeat(10_000)}TAIL`;
+    const report = formatSubagentAnswer(long);
+
+    assert.ok(report.startsWith("<subagent-report>\nHEAD"));
+    assert.ok(report.endsWith("TAIL\n</subagent-report>"));
+    assert.match(report, /\d+ middle characters left out/);
+    assert.ok(report.length < 6_300);
+});
