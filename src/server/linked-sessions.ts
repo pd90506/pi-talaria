@@ -997,6 +997,11 @@ export class LinkedSessions implements LinkedSessionsApi {
         this.#owed.set(key, { id, lead, outcome, failure, end });
     }
 
+    /** How many run-end reports to `lead` wait until it can take them (a spend limit, someone else's turn). */
+    owedTo(lead: ConversationId): number {
+        return [...this.#owed.values()].filter((each) => Number(each.lead) === Number(lead)).length;
+    }
+
     /** Try the owed reports again, one try at a time: a call while one runs makes it go round again. */
     async #retryOwed(): Promise<void> {
         if (this.#retrying) {
