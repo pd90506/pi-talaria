@@ -278,6 +278,14 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Kind:** Core fixes.
 - **Upstream:** theirs.
 
+### A background task that ends past a spend limit is told later, not lost (this PR)
+
+- **What:** a task's end message that a spend limit holds back stays untold and goes once the session can take it: a limit changes, a run starts there, or a 30-second look finds the limit gone (`#untilAskable` in `background.ts`). Before, it was marked told and never sent.
+- **Why:** ported from upstream pi-pocket `08cbb2c2` (O-13), written into this fork's `#tell`.
+- **Files:** `background.ts`.
+- **Kind:** Core fix.
+- **Upstream:** has its own version.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)

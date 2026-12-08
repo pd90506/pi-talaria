@@ -8,6 +8,7 @@ import {
     newSession,
     openApp,
     owner,
+    recordCost,
     root,
     scriptedModel,
     until,
@@ -249,6 +250,39 @@ test("tasks that end together cost Pi one message, and a card each", { skip }, a
 
     await until(() => !app.isBusy(id), "Pi to answer the message");
 });
+
+test(
+    "a task that ends past a spend limit is told once the limit is lifted, not lost",
+    { skip },
+    async () => {
+        const id = await session();
+
+        await recordCost(app, id, 0.05);
+        await until(() => app.spend.sessionSpent(id) >= 0.05, "the spend");
+        await app.spend.setSessionBudget(owner(app), id, 0.01);
+
+        const task = await app.background.start(id, { command: "echo held; exit 3" });
+
+        await until(async () => (await one(id)).endedAt !== undefined, "the task to end");
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        assert.ok(
+            !(await userTexts(id)).some((text) => text.includes(`[background] Task ${task.id} `)),
+            "not told while past the limit",
+        );
+        assert.equal((await one(id)).toldAt, undefined, "still untold");
+
+        // Lifting the limit wakes the waiting message at once.
+        await app.spend.setSessionBudget(owner(app), id, null);
+        await until(
+            async () =>
+                (await userTexts(id)).some((text) =>
+                    text.includes(`[background] Task ${task.id} `),
+                ),
+            "the held message",
+        );
+        await until(() => !app.isBusy(id), "Pi to answer the message");
+    },
+);
 
 test("a task in a batch a crash cut off goes in no other batch (#254)", { skip }, async () => {
     const id = await session();

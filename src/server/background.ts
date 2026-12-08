@@ -81,6 +81,8 @@ const FULL_BYTES = 8 * 1024 * 1024;
 const TELL_CHARS = 3000;
 /** How long a message waits, in a session that is idle, for the tasks that end a moment after its own. */
 const GATHER_MS = 2_000;
+/** How long a message that a spend limit holds waits before it looks again, unless a limit changes or a run starts. */
+const HOLD_MS = Number(process.env.PI_POCKET_BACKGROUND_HOLD_MS) || 30_000;
 /** How much of a task's output one look in Background shows, and at most how much it asks for. */
 const WATCH_CHARS = 20_000;
 const WATCH_CHARS_MAX = 200_000;
@@ -823,92 +825,117 @@ export class BackgroundTasks {
             return runtime.commit(() => finished, context);
         }
 
-        // A session that is idle would start a turn for the first task alone, and tasks started together often end a
-        // moment apart: it waits that moment for theirs. A busy session takes them at its next pause, and tasks that
-        // end meanwhile join them there.
-        const live = await runtime.snapshot(LiveDoc, conversationId, context);
-
-        if (live?.run === undefined) {
-            const signals = [runtime.signal, context.abortSignal].filter(
-                (signal): signal is AbortSignal => signal !== undefined,
-            );
-            const signal = signals.length === 0 ? undefined : AbortSignal.any(signals);
-
-            await wait(GATHER_MS, signal);
-            signal?.throwIfAborted();
-        }
-
+        const signals = [runtime.signal, context.abortSignal].filter(
+            (signal): signal is AbortSignal => signal !== undefined,
+        );
+        const signal = signals.length === 0 ? undefined : AbortSignal.any(signals);
         let sent: BackgroundTask[] = [];
         let unasked: BackgroundTask[] = [];
-        let requestId = "";
 
-        // The batch is chosen and saved in one commit, so two watches never put one task in two batches, and a batch
-        // saved before a crash goes again as it was, under its own id, which Pi Durable places once.
-        await runtime.commit(async (tx) => {
-            const items = (await tx.doc(BackgroundDoc, conversationId)).items;
-            // This watch's own task goes too when it ended before 0.28 marked tasks `untold`: its message was never sent.
-            const ended = Object.values(items)
-                .filter(
-                    (item) =>
-                        item.notify &&
-                        item.endedAt !== undefined &&
-                        item.toldAt === undefined &&
-                        (item.untold === true || item.id === id),
-                )
-                .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
-            const own = ended.find((item) => item.id === id);
+        for (;;) {
+            // A session that is idle would start a turn for the first task alone, and tasks started together often end
+            // a moment apart: it waits that moment for theirs. A busy session takes them at its next pause, and tasks
+            // that end meanwhile join them there.
+            const live = await runtime.snapshot(LiveDoc, conversationId, context);
 
-            if (own === undefined) {
+            if (live?.run === undefined) {
+                await wait(GATHER_MS, signal);
+                signal?.throwIfAborted();
+            }
+
+            let requestId = "";
+            let held = false;
+
+            sent = [];
+            unasked = [];
+
+            // The batch is chosen and saved in one commit, so two watches never put one task in two batches, and a
+            // batch saved before a crash goes again as it was, under its own id, which Pi Durable places once.
+            await runtime.commit(async (tx) => {
+                const items = (await tx.doc(BackgroundDoc, conversationId)).items;
+                // This watch's own task goes too when it ended before 0.28 marked tasks `untold`: its message was never
+                // sent.
+                const ended = Object.values(items)
+                    .filter(
+                        (item) =>
+                            item.notify &&
+                            item.endedAt !== undefined &&
+                            item.toldAt === undefined &&
+                            (item.untold === true || item.id === id),
+                    )
+                    .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+                const own = ended.find((item) => item.id === id);
+
+                if (own === undefined) {
+                    return undefined;
+                }
+
+                const saved = own.batch;
+                // One person's tasks to a batch: its message runs as their work, against their spend limit.
+                const batch =
+                    saved === undefined
+                        ? ended.filter(
+                              (item) =>
+                                  item.batch === undefined && item.requestedBy === own.requestedBy,
+                          )
+                        : ended.filter((item) => item.batch === saved);
+                // Read after the commit: the stored items are its transaction's proxies.
+                const copies = batch.map(
+                    (item) => JSON.parse(JSON.stringify(item)) as BackgroundTask,
+                );
+
+                // Not for someone who can no longer steer here: those are never told, and Pi finds them with list.
+                if (!this.#maySteer(conversationId, own)) {
+                    unasked = copies;
+
+                    return undefined;
+                }
+
+                // Past a spend limit, Pi may start no turn for them: they wait, untold, until the session can take
+                // them (after upstream pi-pocket 08cbb2c2). Checked again for a saved batch: a limit may have come
+                // since it was saved.
+                if (app.spend.heldBack(conversationId, own.requestedBy) !== undefined) {
+                    held = true;
+
+                    return undefined;
+                }
+
+                sent = copies;
+                requestId =
+                    saved ??
+                    (own.requestedBy === undefined
+                        ? `background:${sent.map((item) => item.id).join("+")}`
+                        : requestFor(
+                              own.requestedBy,
+                              `background-batch-${sent.map((item) => item.id).join("+")}`,
+                          ));
+
+                for (const item of batch) {
+                    item.batch = requestId;
+                }
+
                 return undefined;
+            }, context);
+
+            if (sent.length > 0) {
+                await conversation.submit(
+                    {
+                        type: "input",
+                        content: sent
+                            .map((item) => this.#message(conversationId, item))
+                            .join("\n\n"),
+                        whenBusy: "steer",
+                        requestId,
+                    },
+                    context,
+                );
             }
 
-            const saved = own.batch;
-            // One person's tasks to a batch: its message runs as their work, against their spend limit.
-            const batch =
-                saved === undefined
-                    ? ended.filter(
-                          (item) =>
-                              item.batch === undefined && item.requestedBy === own.requestedBy,
-                      )
-                    : ended.filter((item) => item.batch === saved);
-            // Read after the commit: the stored items are its transaction's proxies.
-            const copies = batch.map((item) => JSON.parse(JSON.stringify(item)) as BackgroundTask);
-
-            // Not while a spend limit holds Pi back, nor for someone who can no longer steer here: those wait unread.
-            // Checked again for a saved batch: what holds Pi back now may have come since it was saved.
-            if (!this.#askable(conversationId, own)) {
-                unasked = copies;
-
-                return undefined;
+            if (!held) {
+                break;
             }
 
-            sent = copies;
-            requestId =
-                saved ??
-                (own.requestedBy === undefined
-                    ? `background:${sent.map((item) => item.id).join("+")}`
-                    : requestFor(
-                          own.requestedBy,
-                          `background-batch-${sent.map((item) => item.id).join("+")}`,
-                      ));
-
-            for (const item of batch) {
-                item.batch = requestId;
-            }
-
-            return undefined;
-        }, context);
-
-        if (sent.length > 0) {
-            await conversation.submit(
-                {
-                    type: "input",
-                    content: sent.map((item) => this.#message(conversationId, item)).join("\n\n"),
-                    whenBusy: "steer",
-                    requestId,
-                },
-                context,
-            );
+            await this.#untilAskable(conversationId, signal);
         }
 
         // Marked once the message is sent: a crash between the two sends the saved batch again under its id, and Pi
@@ -931,21 +958,42 @@ export class BackgroundTasks {
         }, context);
     }
 
-    /**
-     * Whether Pi may be told about this task: it works for someone who may still steer here, and the session is not
-     * past a spend limit. One that is not is never told, as before: Pi finds out with `list`.
-     */
-    #askable(conversationId: ConversationId, item: BackgroundTask): boolean {
+    /** Whether the person a task works for may still steer here. One who may not is never told: Pi uses `list`. */
+    #maySteer(conversationId: ConversationId, item: BackgroundTask): boolean {
         const app = this.#app;
         const person =
             item.requestedBy === undefined ? undefined : app.config.userById(item.requestedBy);
-        const mayAsk =
-            item.requestedBy === undefined ||
-            (person !== undefined &&
-                person.role !== "viewer" &&
-                app.canSee(person, conversationId));
 
-        return mayAsk && app.spend.heldBack(conversationId, item.requestedBy) === undefined;
+        return (
+            item.requestedBy === undefined ||
+            (person !== undefined && person.role !== "viewer" && app.canSee(person, conversationId))
+        );
+    }
+
+    /**
+     * Wait while a spend limit holds a message back: until a limit changes, a run starts in the session (it can take
+     * work again), or `HOLD_MS` passes.
+     */
+    async #untilAskable(conversationId: ConversationId, signal?: AbortSignal): Promise<void> {
+        const woken = new AbortController();
+        const offLimits = this.#app.spend.onLimitsChanged(() => woken.abort());
+        const offRun = this.#app.events.on("run.started", (run) => {
+            if (run.conversationId === Number(conversationId)) {
+                woken.abort();
+            }
+        });
+
+        try {
+            await wait(
+                HOLD_MS,
+                signal === undefined ? woken.signal : AbortSignal.any([signal, woken.signal]),
+            );
+        } finally {
+            offLimits();
+            offRun();
+        }
+
+        signal?.throwIfAborted();
     }
 
     /** Pi's message about a task that ended: how, its command quoted, and the end of its output fenced, as data. */
