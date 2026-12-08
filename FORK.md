@@ -271,6 +271,13 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Kind:** Core, C5.
 - **Upstream:** has its own version.
 
+### Two upstream fixes taken as they are: gateway limits, Windows reveal (this PR)
+
+- **What:** a usage limit from a multi-backend gateway (`openrouter`, `vercel-ai-gateway`, `cloudflare-ai-gateway`) or a namespaced route (`vendor/model`) holds for that model, not the whole account (`limits.ts`). On Windows, Reveal in Explorer opens a visible window (`reveal.ts`).
+- **Why:** upstream pi-pocket `4e4035c3` and `440975c4`, applied unchanged with their tests: the code they change is as at the fork point.
+- **Kind:** Core fixes.
+- **Upstream:** theirs.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
