@@ -183,6 +183,26 @@ before(async () => {
             });
         }
 
+        if (role === "user" && text.includes("READ_SETTINGS")) {
+            return call("project_settings", { action: "read" });
+        }
+
+        if (role === "user" && text.includes("SET_SETTINGS")) {
+            return call("project_settings", {
+                action: "set",
+                instructions: "Always write tests first.",
+                goal: "Count every file",
+                folders: [work],
+            });
+        }
+
+        if (role === "user" && text.includes("SET_BAD_FOLDER")) {
+            return call("project_settings", {
+                action: "set",
+                folders: [work, "/no/such/folder"],
+            });
+        }
+
         if (role === "user" && text.includes("RUN_BASH")) {
             return call("bash", { command: "echo hi" });
         }
@@ -513,6 +533,48 @@ test("the coordinator cannot pass off its own words as the person's, nor run com
         (await modelTexts(app, coordinator)).join("\n"),
         /ask is off in a project's coordinator: it waits/,
     );
+});
+
+test("the coordinator reads every project setting, and changes the instructions, goal, and folders when asked", async () => {
+    const folder = join(pip, "projects", "my-app");
+    const agents = readFileSync(join(folder, "AGENTS.md"), "utf8");
+    const json = readFileSync(join(folder, "project.json"), "utf8");
+
+    requests.length = 0;
+    await say(app, coordinator, "READ_SETTINGS");
+    assert.match(requests.join("\n"), /project_settings read gives them all now/);
+    const read = (await modelTexts(app, coordinator)).join("\n");
+
+    assert.match(read, /Coordinator model \(yours\): the app's default/);
+    assert.match(read, /Continue threads automatically when usage limits reset: on/);
+    assert.match(read, /Project instructions \(AGENTS\.md/);
+    assert.match(read, /# My App/);
+    assert.match(read, /Paused: no/);
+
+    await say(app, coordinator, "SET_SETTINGS");
+    assert.equal(readFileSync(join(folder, "AGENTS.md"), "utf8"), "Always write tests first.\n");
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, "project.json"), "utf8")), {
+        ...JSON.parse(json),
+        goal: "Count every file",
+        folders: [work],
+    });
+    assert.match(
+        (await modelTexts(app, coordinator)).join("\n"),
+        /Changed the instructions, the goal, the folders\./,
+    );
+
+    // A folder that is not on this machine is refused, and nothing changes.
+    await say(app, coordinator, "SET_BAD_FOLDER");
+    assert.match(
+        (await modelTexts(app, coordinator)).join("\n"),
+        /\/no\/such\/folder is not a folder on this machine/,
+    );
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, "project.json"), "utf8")).folders, [
+        work,
+    ]);
+
+    writeFileSync(join(folder, "AGENTS.md"), agents);
+    writeFileSync(join(folder, "project.json"), json);
 });
 
 test("the coordinator reads a thread's messages, and a thread messages its coordinator", async () => {

@@ -19,14 +19,18 @@ const NOT_OURS = new Set(["read", "bash", "edit", "write", "project_context", "s
 const FORK = new Set([
     "project_thread",
     "project_repo",
+    "project_settings",
     "memory_files",
     "search_history",
     "dev_instance",
     "react",
     "decision",
 ]);
-/** Raised from 8,000 for the decision card (its tool and guide) and project_thread's checklist and title. */
-const FORK_LIMIT = 9_500;
+/**
+ * Raised from 8,000 for the decision card (its tool and guide) and project_thread's checklist and title; from 9,500 for
+ * project_settings (the coordinator reads its project's settings and changes the instructions, goal, and folders).
+ */
+const FORK_LIMIT = 10_100;
 
 type Tool = { name: string; description: string; parameters: unknown };
 type System = { sections?: Record<string, string>; toolsAdded?: Tool[] };
