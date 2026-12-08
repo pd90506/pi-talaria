@@ -79,7 +79,9 @@ test("wait returns each answer as its call's result, and no report comes later",
     await until(() => !app.isBusy(id), "the run to end");
 
     const texts = await modelTexts(app, id);
-    const results = texts.filter((text) => /answered, no reply needed\] found by/.test(text));
+    const results = texts.filter((text) =>
+        /answered, no reply needed\] <subagent-report>(?:\\n|\n)found by/.test(text),
+    );
 
     assert.equal(results.length, 2);
     assert.ok(results.some((text) => text.includes("found by alpha")));
@@ -109,7 +111,11 @@ test("explore: a read-only helper answers the question, and only its answer come
 
     const texts = await modelTexts(app, id);
 
-    assert.ok(texts.some((text) => /answered, no reply needed\] found by explore-/.test(text)));
+    assert.ok(
+        texts.some((text) =>
+            /answered, no reply needed\] <subagent-report>(?:\\n|\n)found by explore-/.test(text),
+        ),
+    );
 
     const state = await app.harness.snapshot(SubagentsDoc, id, context);
     const [name, record] = Object.entries(state!.agents)[0]!;

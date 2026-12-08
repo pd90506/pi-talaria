@@ -263,6 +263,14 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Kind:** Core, C5.
 - **Upstream:** has its own version.
 
+### Subagent answers bounded and fenced (this PR)
+
+- **What:** a subagent's answer reaches its parent as `<subagent-report>…</subagent-report>`, defanged, at most 6,000 characters (head and tail kept). The transcript's report card shows what is inside the tags.
+- **Why:** ported from upstream pi-pocket 0.33.1 (`a5abc409`, CE-05): an unbounded answer filled the parent's context, and an unfenced one could read as the parent's own words.
+- **Files:** `extensions/subagents.ts` (`formatSubagentAnswer`), `web/transcript.js`.
+- **Kind:** Core, C5.
+- **Upstream:** has its own version.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
