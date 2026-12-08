@@ -4128,24 +4128,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
     const projectSettings = defineTool({
         name: "project_settings",
         description:
-            "The project's settings, for its coordinator. read: all of them, and where the person changes each. " +
-            "set: change the instructions (whole text), the goal, or the folders (whole list), only when the person asks.",
+            "Coordinator: the project's settings. read: all, and where each is changed. set (only when the person asks): instructions, goal, folders, each whole.",
         parameters: obj({
             action: union([literal("read"), literal("set")]),
-            instructions: opt(
-                str({
-                    description: `set: the project's instructions, whole, up to ${MAX_INSTRUCTIONS} characters`,
-                }),
-            ),
-            goal: opt(
-                str({ description: "set: what the person wants to work on here; empty clears it" }),
-            ),
-            folders: opt(
-                arr(str(), {
-                    description:
-                        "set: every folder threads may work in besides the project's own, absolute or ~/…",
-                }),
-            ),
+            instructions: opt(str()),
+            goal: opt(str({ description: "empty clears it" })),
+            folders: opt(arr(str(), { description: "besides the project's own" })),
         }),
         replay: "safe",
         execute: async (args, api, context) => {
