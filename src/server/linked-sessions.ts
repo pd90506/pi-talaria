@@ -68,6 +68,58 @@ const CATCH_UP_MS = 6 * 60 * 60 * 1000;
 const MAX_REPORT = 6_000;
 /** The longest a lead's reports are held to come in together (`batchReports`). */
 const MAX_BATCH_MS = 60_000;
+/** How often owed run-end reports are tried again, besides each change of a spend limit. */
+const OWED_RETRY_MS = Number(process.env.PI_POCKET_OWED_RETRY_MS) || 30_000;
+/** How far back a report looks for its run's answer: entries, newest first. */
+const RUN_ENTRIES = 512;
+/** The entries that are a message to Pi: a run starts at one. */
+const INPUTS = new Set(["pi.user"]);
+
+/** A run as its transcript shows it: its newest input, and its newest assistant message with how that ended. */
+type RunEntries = { input?: number; answer?: number; stopReason?: string };
+
+/**
+ * `id`'s newest run in its transcript: from its newest message to Pi to the newest assistant message after it. A part
+ * that ends in a tool call belongs to the run after it (a message steered it). After the upstream pi-pocket 0.33.0 fix
+ * (ad844781): the answer is found however many tool results follow it, not in the newest 8 entries only.
+ */
+async function newestRun(tx: Tx, id: ConversationId): Promise<RunEntries> {
+    let answer: { answer: number; stopReason?: string } | undefined;
+    let cursor: Parameters<Tx["scanEntries"]>[2];
+    let read = 0;
+
+    do {
+        const page = await tx.scanEntries({ conversationId: id, order: "descending" }, 64, cursor);
+
+        for (const entry of page.items) {
+            if (entry.kind === "pi.reset") {
+                return answer ?? {};
+            }
+
+            if (INPUTS.has(entry.kind)) {
+                return { input: Number(entry.id), ...answer };
+            }
+
+            if (answer === undefined && AssistantEntry.is(entry)) {
+                const stopReason = (entry.model?.[0] as { stopReason?: string } | undefined)
+                    ?.stopReason;
+
+                answer = {
+                    answer: Number(entry.id),
+                    ...(stopReason === undefined ? {} : { stopReason }),
+                };
+            }
+        }
+
+        read += page.items.length;
+        cursor = page.next;
+    } while (cursor !== undefined && read < RUN_ENTRIES);
+
+    return answer ?? {};
+}
+
+/** What names a run's report: its answer when it has one, else its input, else the newest entry. */
+type RunEnd = { answer?: number; stopReason?: string; anchor: number; latest: number };
 const INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
 
 function tooLong(message: string): void {
@@ -134,6 +186,19 @@ export class LinkedSessions implements LinkedSessionsApi {
     readonly #batchers = new Set<(lead: ConversationId) => number>();
     /** The open window of each lead whose reports are held: they all go when it closes. */
     readonly #windows = new Map<number, Promise<void>>();
+    /** Run-end reports a lead could not take yet (a spend limit, someone else's turn), by key: tried again. */
+    readonly #owed = new Map<
+        string,
+        {
+            id: ConversationId;
+            lead: ConversationId;
+            outcome: "done" | "failed" | "aborted";
+            failure: string | undefined;
+            end: RunEnd;
+        }
+    >();
+    #retrying = false;
+    #again = false;
 
     constructor(app: PocketApp) {
         this.#app = app;
@@ -422,8 +487,11 @@ export class LinkedSessions implements LinkedSessionsApi {
                 return;
             }
 
+            // Read now, before anything is awaited: the inputs this run answered, whatever run starts next.
+            const settled = this.#app.endedBy(id);
+
             return this.#reportUnlessPersonal(id, meta.thread === true, async (personal) =>
-                this.#report(id, lead, run.outcome, run.failure, personal),
+                this.#report(id, lead, run.outcome, run.failure, personal, settled),
             ).catch((error: unknown) => {
                 this.#app.notice(
                     "warning",
@@ -432,6 +500,15 @@ export class LinkedSessions implements LinkedSessionsApi {
                 );
             });
         });
+
+        const retry = () => {
+            void this.#retryOwed();
+        };
+
+        const offLimits = this.#app.spend.onLimitsChanged(retry);
+        const owedTimer = setInterval(retry, OWED_RETRY_MS);
+
+        owedTimer.unref?.();
 
         // What the person writes in a project thread reaches its coordinator too, as Claude Projects does: the thread
         // answers them there, and the coordinator, which usually stays quiet, knows what goes on in its project.
@@ -459,8 +536,10 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         return () => {
             clearTimeout(timer);
+            clearInterval(owedTimer);
             off();
             offSent();
+            offLimits();
         };
     }
 
@@ -727,13 +806,21 @@ export class LinkedSessions implements LinkedSessionsApi {
         }
     }
 
-    /** The report of `id`'s run to `lead`, keyed by what the run left, so a run reports once. */
+    /**
+     * The report of `id`'s run to `lead`, keyed by the entry that names the run (its answer, else its input), so a run
+     * reports once. The inputs the run's last commit settled (`settled`, from `app.endedBy`) say which run it was, so a
+     * run that starts next changes nothing; without them, the transcript says. A report the lead cannot take now (a
+     * spend limit, someone else's turn: a 409) is owed and tried again (`#owe`). After upstream pi-pocket 0.33.0
+     * (ad844781), in this fork's code.
+     */
     async #report(
         id: ConversationId,
         lead: ConversationId,
         outcome: "done" | "failed" | "aborted",
         failure: string | undefined,
         personal = false,
+        settled?: ReadonlySet<number>,
+        known?: RunEnd,
     ): Promise<void> {
         const app = this.#app;
 
@@ -742,26 +829,63 @@ export class LinkedSessions implements LinkedSessionsApi {
             return;
         }
 
-        const { last, answer } = await app.harness.commit(async (tx) => {
-            const latest = await tx.latestEntryId(id);
+        const user = this.#person(id);
+        const found = await app.harness.commit(async (tx) => {
+            let end = known;
 
-            if (outcome !== "done" || latest === undefined) {
-                return { last: latest, answer: undefined };
+            if (end === undefined) {
+                const latest = await tx.latestEntryId(id);
+
+                if (latest === undefined) {
+                    return undefined;
+                }
+
+                let run: RunEntries | undefined;
+
+                for (const each of [...(settled ?? [])].sort((a, b) => b - a)) {
+                    const record = await tx.submission(each as never);
+
+                    if (record?.type === "input" && record.entry !== undefined) {
+                        run = {
+                            input: Number(record.entry),
+                            ...(record.status === "done" && record.answer !== undefined
+                                ? { answer: Number(record.answer) }
+                                : {}),
+                        };
+                        break;
+                    }
+                }
+
+                run ??= await newestRun(tx, id);
+                end = {
+                    ...run,
+                    anchor: (outcome === "done" ? run.answer : run.input) ?? Number(latest),
+                    latest: Number(latest),
+                };
             }
 
-            // The answer is the run's newest assistant message: its last entry, or just before a terminating round's
-            // results.
-            const page = await tx.scanEntries({ conversationId: id }, 8);
-            const found = page.items.find((entry) => AssistantEntry.is(entry));
+            const sent = await this.#sentIn(tx, id, lead, user.id, outcome, end);
+            const answer =
+                sent || outcome !== "done" || end.answer === undefined
+                    ? undefined
+                    : ((await tx.entry(end.answer as never))?.model?.[0] as
+                          AssistantMessage | undefined);
 
-            return {
-                last: latest,
-                answer: found?.model?.[0] as AssistantMessage | undefined,
-            };
+            return { end, sent, answer };
         }, context);
 
+        if (found === undefined) {
+            return;
+        }
+
+        const { end, sent, answer } = found;
+        const key = `run-end:${outcome}:${String(end.anchor)}`;
+        const owed = `${String(id)}:${key}`;
+
         // A run a tool ended (a thread's quiet end: nothing for the lead) has no final answer, and sends no report.
-        if (last === undefined || answer?.stopReason === "toolUse") {
+        if (sent || answer?.stopReason === "toolUse") {
+            this.#owed.delete(owed);
+
             return;
         }
 
@@ -772,7 +896,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         if (personal) {
             if (text !== "") {
-                await this.#hear(id, lead, "answer", text, `run-end:${outcome}:${String(last)}`);
+                await this.#hear(id, lead, "answer", text, key);
             }
 
             return;
@@ -788,21 +912,129 @@ export class LinkedSessions implements LinkedSessionsApi {
                 : outcome === "failed"
                   ? (failure ?? "its run failed")
                   : "its run was stopped";
-        const user = this.#person(id);
 
         await this.#held(lead);
-        await this.#deliver(
-            id,
-            lead,
-            user,
-            body,
-            true,
-            callKey(id, `run-end:${outcome}:${String(last)}`),
-            undefined,
-            undefined,
-            undefined,
-            outcome,
-        );
+
+        try {
+            await this.#deliver(
+                id,
+                lead,
+                user,
+                body,
+                true,
+                callKey(id, key),
+                undefined,
+                undefined,
+                undefined,
+                outcome,
+            );
+        } catch (error) {
+            this.#owe(id, lead, outcome, failure, end, owed, error);
+
+            return;
+        }
+
+        this.#owed.delete(owed);
+    }
+
+    /**
+     * Whether `lead` has `id`'s report already: under its key, or under the key before (keyed by the newest entry when
+     * the report was made), which a run that ended in its answer shares.
+     */
+    async #sentIn(
+        tx: Tx,
+        id: ConversationId,
+        lead: ConversationId,
+        userId: string,
+        outcome: string,
+        end: RunEnd,
+    ): Promise<boolean> {
+        for (const anchor of new Set([end.anchor, end.latest])) {
+            const request = requestFor(userId, callKey(id, `run-end:${outcome}:${String(anchor)}`));
+
+            if ((await tx.submissionByRequest(lead, request)) !== undefined) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A report the lead did not take. One it may take later (a spend limit, someone else's turn: a 409) is owed and
+     * tried again, with one notice; any other is lost, with a notice.
+     */
+    #owe(
+        id: ConversationId,
+        lead: ConversationId,
+        outcome: "done" | "failed" | "aborted",
+        failure: string | undefined,
+        end: RunEnd,
+        key: string,
+        error: unknown,
+    ): void {
+        const what = outcome === "done" ? "finished" : outcome;
+
+        if ((error as { status?: unknown } | null)?.status !== 409) {
+            this.#owed.delete(key);
+            this.#app.notice(
+                "warning",
+                `A linked session ${what}, but its report was not taken: ${describe(error)}`,
+                lead,
+            );
+
+            return;
+        }
+
+        if (!this.#owed.has(key)) {
+            this.#app.notice(
+                "info",
+                `A linked session ${what}; its report waits until this session can take it: ${describe(error)}`,
+                lead,
+            );
+        }
+
+        this.#owed.set(key, { id, lead, outcome, failure, end });
+    }
+
+    /** Try the owed reports again, one try at a time: a call while one runs makes it go round again. */
+    async #retryOwed(): Promise<void> {
+        if (this.#retrying) {
+            this.#again = true;
+
+            return;
+        }
+
+        this.#retrying = true;
+
+        try {
+            do {
+                this.#again = false;
+
+                for (const [key, { id, lead, outcome, failure, end }] of [...this.#owed]) {
+                    const meta = this.#app.sessionMeta(id);
+                    const leadMeta = this.#app.sessionMeta(lead);
+
+                    // A lead that no longer takes this session's reports drops them.
+                    if (
+                        meta === undefined ||
+                        Number(meta.linkedFrom?.id) !== Number(lead) ||
+                        leadMeta === undefined ||
+                        leadMeta.archived === true ||
+                        leadMeta.linkedReports === false
+                    ) {
+                        this.#owed.delete(key);
+                        continue;
+                    }
+
+                    await this.#report(id, lead, outcome, failure, false, undefined, end).catch(
+                        (error: unknown) => this.#owe(id, lead, outcome, failure, end, key, error),
+                    );
+                }
+            } while (this.#again);
+        } finally {
+            this.#retrying = false;
+        }
     }
 
     /** The source's addresses for `targets`, made for those that have none yet: in one commit, only when one is new. */
@@ -1964,7 +2196,11 @@ export class LinkedSessions implements LinkedSessionsApi {
             return;
         }
 
-        await this.#maySend(source, user, actor);
+        // A run-end report is information for the lead: only the lead's checks apply, so a worker in plan mode reports.
+        if (ended === undefined) {
+            await this.#maySend(source, user, actor);
+        }
+
         app.requireSteer(user);
         app.spend.check(user, target);
 

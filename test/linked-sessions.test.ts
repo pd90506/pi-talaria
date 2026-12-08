@@ -414,6 +414,37 @@ test("a report a restart lost goes after the next start, once", async () => {
     }
 });
 
+test("a worker in plan mode still reports, and a report a spend limit held goes when the limit is lifted", async () => {
+    const id = await source();
+    const finished = /Linked session \S+ finished its run/;
+    const { session: target, address } = await start(id);
+
+    await until(async () => (await reports(id, finished)).length === 1, "the first report");
+    await until(() => !app.isBusy(id) && !app.isBusy(target), "both idle");
+
+    // Plan mode is the worker's: its report is information for the lead, so it still goes.
+    await app.commands.setPlan(target, owner(app), true);
+    await app.linkedSessions.send(id, { to: address, message: "planned work" }, "planned");
+    await until(async () => (await reports(id, finished)).length === 2, "the plan-mode report");
+    await app.commands.setPlan(target, owner(app), false);
+    await until(() => !app.isBusy(id) && !app.isBusy(target), "both idle again");
+
+    // The lead goes past its limit while the worker runs: the report waits, and goes once the limit is lifted.
+    const before = app.spend.sessionSpent(id);
+
+    await app.linkedSessions.send(id, { to: address, message: "held work" }, "held");
+    await recordCost(app, id, 0.05);
+    await until(() => app.spend.sessionSpent(id) >= before + 0.05, "the spend");
+    await app.spend.setSessionBudget(owner(app), id, 0.01);
+    await until(() => !app.isBusy(target), "the worker's run to end");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal((await reports(id, finished)).length, 2, "held while past the limit");
+
+    await app.spend.setSessionBudget(owner(app), id, null);
+    await until(async () => (await reports(id, finished)).length === 3, "the held report");
+    assert.match((await reports(id, finished))[2]!, /held work/);
+});
+
 test("a message to a linked session lands at its next pause unless told to wait for its run", async () => {
     const streaming = scriptedModel((request) => {
         const { text } = lastText(request as never);
@@ -1149,6 +1180,8 @@ test("watch decides at the run's end, with nothing in flight: a lead with its an
             },
         },
         sessionMeta: (id: ConversationId) => metas[Number(id)],
+        endedBy: () => undefined,
+        spend: { onLimitsChanged: () => () => {} },
         harness: {
             commit: () => Promise.reject(new Error("no store in this test")),
         },
