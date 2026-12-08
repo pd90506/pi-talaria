@@ -200,6 +200,17 @@ function unmarkMoving(ids, archived) {
 
 const CLOSED_KEY = "pocket.closedGroups";
 
+/** Whether the sidebar's Sessions section shows its search, tabs, and rows ("0": folded under its head). */
+const SESSIONS_OPEN_KEY = "pocket.sidebar.sessionsOpen";
+
+const readSessionsOpen = () => {
+    try {
+        return localStorage.getItem(SESSIONS_OPEN_KEY) !== "0";
+    } catch {
+        return true;
+    }
+};
+
 const readClosed = () => {
     try {
         return new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]"));
@@ -1373,6 +1384,10 @@ function AllSessions({ compact = false }) {
     const visible = useRef([]);
     const list = useRef(null);
     const tabs = useRef(null);
+    // The sidebar's middle scrolls as one: projects, the Sessions head, its search and tabs, and the rows.
+    const scroller = useRef(null);
+    // Sessions folds away under its head, as Projects does; kept per browser.
+    const [sessionsOpen, setSessionsOpen] = useState(readSessionsOpen);
     const needle = query.trim().toLowerCase();
     const archived = tab === "archived";
     const searching = needle !== "";
@@ -1395,7 +1410,7 @@ function AllSessions({ compact = false }) {
     if (opening || fills.current.tab !== tab) {
         fills.current = {
             tab,
-            base: startFill(opening ? reopened : list.current.scrollTop),
+            base: startFill(opening ? reopened : (scroller.current?.scrollTop ?? 0)),
             matches: null,
         };
     }
@@ -1413,8 +1428,8 @@ function AllSessions({ compact = false }) {
 
     // Scrolled back to where it was, once its rows are there.
     useLayoutEffect(() => {
-        if (!compact && sessionsLoaded && list.current) {
-            list.current.scrollTop = listKept.scroll;
+        if (!compact && sessionsLoaded && scroller.current) {
+            scroller.current.scrollTop = listKept.scroll;
         }
     }, [sessionsLoaded]);
 
@@ -1853,6 +1868,8 @@ function AllSessions({ compact = false }) {
         event.preventDefault();
         held.current = id;
         const box = list.current;
+        // What scrolls near its edges: the sidebar's middle, rows and all.
+        const pane = scroller.current ?? box;
         const root = document.documentElement;
         const before = picked.current;
         const adding = !before.has(id);
@@ -1908,7 +1925,7 @@ function AllSessions({ compact = false }) {
         let frame = 0;
 
         const scroll = () => {
-            const rect = box.getBoundingClientRect();
+            const rect = pane.getBoundingClientRect();
             const edge = 36;
             const past =
                 y < rect.top + edge
@@ -1918,7 +1935,7 @@ function AllSessions({ compact = false }) {
                       : 0;
 
             if (past !== 0) {
-                box.scrollTop += Math.max(-24, Math.min(24, past / 2));
+                pane.scrollTop += Math.max(-24, Math.min(24, past / 2));
                 under();
             }
 
@@ -2424,15 +2441,38 @@ function AllSessions({ compact = false }) {
 
     wasSearching.current = searching;
 
+    const toggleSessions = () => {
+        const next = !sessionsOpen;
+
+        try {
+            localStorage.setItem(SESSIONS_OPEN_KEY, next ? "1" : "0");
+        } catch {
+            // Not kept where storage is blocked: it still folds for now.
+        }
+
+        setSessionsOpen(next);
+    };
+
     return html`<div
-        class=${`sessions ${compact ? "compact" : ""} ${tapping ? "tap-selecting" : ""}`}
+        class=${`sessions ${compact ? "compact" : ""} ${tapping ? "tap-selecting" : ""} ${sessionsOpen ? "" : "sessions-folded"}`}
         data-part="session-list"
+        ref=${scroller}
+        onScroll=${(event) => !compact && (listKept.scroll = event.currentTarget.scrollTop)}
     >
         <${SidebarSections} />
-        <div class="sessions-head">
+        <div class="sessions-top" data-part="session-list-top">
+        <button
+            type="button"
+            class="sessions-head"
+            data-part="session-list-head"
+            aria-expanded=${sessionsOpen}
+            title=${sessionsOpen ? "Hide sessions" : "Show sessions"}
+            onClick=${toggleSessions}
+        >
             <span class="sessions-name" data-part="session-list-title">Sessions</span>
             <span class="sessions-count">${sessionsLoaded ? count : ""}</span>
-        </div>
+            <${Icon} name="down" size=${11} />
+        </button>
         <label class=${`search ${query ? "filled" : ""}`} data-part="session-search">
             <${Icon} name="search" size=${14} />
             <input
@@ -2535,11 +2575,11 @@ function AllSessions({ compact = false }) {
             )}
             <${TabMarker} tabs=${tabs} at=${`${tab}:${needCount}`} />
         </div>
+        </div>
         <div
             class="session-items"
             ref=${list}
             tabindex="-1"
-            onScroll=${(event) => !compact && (listKept.scroll = event.currentTarget.scrollTop)}
         >
             ${!sessionsLoaded && html`<${LoadingSessions} />`}
             ${

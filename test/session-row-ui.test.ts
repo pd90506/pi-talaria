@@ -576,15 +576,30 @@ test("another tab opens where the list was scrolled", real, async () => {
 
     await fresh();
     // A short window: a screenful is a few rows, and the list scrolls past them.
-    await page.setViewport({ ...DESKTOP, height: 420 });
+    // The places above and the sticky head, search, and tabs take room too.
+    await page.setViewport({ ...DESKTOP, height: 600 });
     const scrolled = (to = "") =>
         inPage<number>(
-            `const list = document.querySelector(".sidebar .session-items"); ${to} return JSON.stringify(list.scrollTop)`,
+            `const list = document.querySelector(".sidebar .sessions"); ${to} return JSON.stringify(list.scrollTop)`,
         );
 
+    // The tabs stay at the top as the sidebar scrolls: a click there, not one that first scrolls them to the middle.
+    const clickTab = async (key: string) => {
+        await inPage(
+            `document.querySelector('.sidebar .session-tabs [data-tab="${key}"]').click(); return "null"`,
+        );
+        await until(
+            async () =>
+                await inPage<boolean>(
+                    `return JSON.stringify(document.querySelector('.sidebar .session-tabs [data-tab="${key}"]').getAttribute("aria-selected") === "true")`,
+                ),
+            `${key} tab selected`,
+        );
+    };
+
     await until(async () => (await scrolled("list.scrollTop = 600;")) === 600, "the list scrolled");
-    await selectTab("Folders");
+    await clickTab("folders");
     assert.equal(await scrolled(), 600, "Folders");
-    await selectTab("Recent");
+    await clickTab("recent");
     assert.equal(await scrolled(), 600, "Recent");
 });
