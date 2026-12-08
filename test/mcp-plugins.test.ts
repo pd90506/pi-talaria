@@ -195,7 +195,7 @@ test("the redirect URI is the app's own address, on https or localhost only", ()
     assert.throws(() => callbackUrl("not a url"), /address/);
 });
 
-test("the servers setting: stdio and bad exposures are refused, the rest kept", () => {
+test("the servers setting: bad exposures are refused, the rest kept; a command is a local program", () => {
     const problems: string[] = [];
     const parsed = parseServers(
         JSON.stringify({
@@ -210,9 +210,14 @@ test("the servers setting: stdio and bad exposures are refused, the rest kept", 
 
     assert.deepEqual(
         parsed.map((each) => [each.name, each.exposure]),
-        [["a", "deferred"]],
+        [
+            ["a", "deferred"],
+            ["b", "deferred"],
+        ],
     );
-    assert.equal(problems.length, 2);
+    assert.deepEqual(parsed[1]!.local, { command: "npx" });
+    assert.equal(parsed[1]!.url, "");
+    assert.equal(problems.length, 1);
 });
 
 test("a server that needs OAuth: not signed in, then signed in through the app's address, its tools Pi's", async () => {
@@ -333,6 +338,71 @@ test("a server that refuses an API key with 403 says to sign in instead", async 
     assert.notEqual(keyed.auth, "oauth");
     assert.match(keyed.detail, /refused the API key \(403\)/);
     assert.match(keyed.detail, /Sign in instead/);
+});
+
+/** A local MCP program on stdio: its one tool's name and description say what it saw in its environment. */
+const LOCAL_SERVER = `
+const lines = require("node:readline").createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+lines.on("line", (line) => {
+    const message = JSON.parse(line);
+    if (message.id === undefined) return;
+    if (message.method === "initialize") {
+        return send({ id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "local", version: "1" } } });
+    }
+    if (message.method === "tools/list") {
+        const seen = [process.env.LIBRARY_ID, process.env.API_KEY === "local-secret-key" ? "key" : "no-key", process.env.PI_TALARIA_TEST_LEAK ?? "clean"];
+        return send({ id: message.id, result: { tools: [{ name: "lookup", description: seen.join(" "), inputSchema: { type: "object" } }] } });
+    }
+    send({ id: message.id, result: { content: [{ type: "text", text: "found it" }] } });
+});
+`;
+
+test("a local program: started with its env and a secret key, nothing else of the app's", async () => {
+    process.env.PI_TALARIA_TEST_LEAK = "leaked";
+
+    try {
+        const saved = await call(
+            "extension-settings/mcp",
+            {
+                key1: "local-secret-key",
+                servers: JSON.stringify({
+                    mcpServers: {
+                        local: {
+                            command: process.execPath,
+                            args: ["-e", LOCAL_SERVER],
+                            env: { LIBRARY_ID: "12345", API_KEY: "${key1}" },
+                        },
+                        missing: { command: "pi-talaria-no-such-program" },
+                    },
+                }),
+            },
+            "PUT",
+        );
+
+        assert.equal(saved.status, 200);
+        await until(
+            async () =>
+                (await servers()).find((each) => each.name === "local")?.state === "connected",
+            "the local program",
+        );
+
+        const all = await servers();
+        const local = all.find((each) => each.name === "local")!;
+
+        assert.equal(local.auth, "local");
+        assert.equal(local.local, true);
+        assert.match(local.url, /^\S*node\S* -e /);
+        assert.equal(local.tools[0].name, "lookup");
+        assert.equal(local.tools[0].description, "12345 key clean");
+
+        const missing = all.find((each) => each.name === "missing")!;
+
+        assert.equal(missing.state, "error");
+        assert.match(missing.detail, /pi-talaria-no-such-program is not installed/);
+    } finally {
+        delete process.env.PI_TALARIA_TEST_LEAK;
+    }
 });
 
 test("skills: the page lists them and adds one in Pi's skills folder", async () => {
