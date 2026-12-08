@@ -127,7 +127,7 @@ export class TurnNotes {
             const idle =
                 (await tx.doc(LiveDoc, id)).run === undefined &&
                 (await tx.doc(InboxDoc, id)).items.length === 0;
-            const submissionId = await conversation.submit(tx, draft);
+            const submissionId = await conversation.admit(tx, draft);
 
             if (idle && (await tx.doc(LiveDoc, id)).run?.inputs.includes(submissionId) === true) {
                 // The time of this commit, as the input's own: Durable stamps it here too.

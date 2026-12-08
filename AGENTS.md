@@ -16,7 +16,12 @@ Pi Pocket is often edited from inside itself, while it runs. [docs/map.md](docs/
 
 ## This fork (pi-talaria)
 
-This repository is pi-talaria, a fork of [TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket). [FORK.md](FORK.md) lists every change against upstream and says how to sync upstream. Keep the fork easy to sync:
+This repository is pi-talaria, a fork of [TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket). [FORK.md](FORK.md) lists every change against upstream. Two different upstreams, two different rules:
+
+- **Pi packages (`@earendil-works/*`, Pi Durable first) stay upgradable.** They come from npm only, all seven pinned to the same exact version, and move to each new release soon after it ships ([FORK.md](FORK.md#pi-packages-keep-them-upgradable)). Never edit or patch them (no `patch-package`, no edits in `node_modules`, no copied source), and import only their published entry points (`@earendil-works/pi-durable`, `/env`, `/tools`, ...), never a `dist/` or `src/` path. When Pi Durable does not do what a feature needs, build it on top (an extension, a hook, a wrapper in our code) or ask upstream; never fork it.
+- **pi-pocket is a reference, not a source to merge.** The fork does not merge upstream pi-pocket any more. Read its new features and fixes, and port the ones worth having by writing them in this code ([FORK.md](FORK.md#taking-features-from-upstream-pi-pocket)).
+
+For changes in this repository:
 
 - **Decide core or extension first.** Before any change, decide where it goes with [docs/extensions/policies/core-or-extension.md](docs/extensions/policies/core-or-extension.md) (rules C1 to C17).
 - **Prefer a drop-in or an extension.** When the public API (`host`, `web`, `pocket`) can do it, write a drop-in or a module in `src/server/extensions/`, and leave core unchanged. The PR description must name the rule that it follows (for example "Extension, C6" or "Core, C1"), as C16 says.

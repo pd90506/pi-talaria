@@ -13,8 +13,11 @@
  * before (`preflight` in `releases.ts`).
  */
 
-/** The version of the data this code writes. */
-export const DATA_VERSION = 1;
+/**
+ * The version of the data this code writes.
+ * 2: Pi Durable 1.8.0 moves `pocket.sqlite` from schema 2 to 3 at its first open; Pi Durable before 1.8 cannot open it.
+ */
+export const DATA_VERSION = 2;
 
 /** The oldest `DATA_VERSION` whose code can read what this code writes. 0: releases from before these declarations. */
-export const READABLE_FROM = 0;
+export const READABLE_FROM = 2;

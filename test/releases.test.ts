@@ -43,6 +43,7 @@ import {
     writeTrial,
 } from "../src/server/releases.ts";
 import { ReleaseManager } from "../src/server/release-manager.ts";
+import { DATA_VERSION, READABLE_FROM } from "../src/server/data-version.ts";
 
 const BIN = fileURLToPath(new URL("../bin/pi-pocket.js", import.meta.url));
 const LAUNCHER = fileURLToPath(new URL("../src/launcher/main.ts", import.meta.url));
@@ -588,7 +589,7 @@ test("this code's declaration reads back, and a release from before declares ver
     const root = fileURLToPath(new URL("..", import.meta.url));
 
     mkdirSync(data, { recursive: true });
-    assert.deepEqual(declarationOf(root), { version: 1, readableFrom: 0 });
+    assert.deepEqual(declarationOf(root), { version: DATA_VERSION, readableFrom: READABLE_FROM });
     declaredSlot(data, "aaaaaaaaaaaa");
     assert.deepEqual(declarationOf(slotDir(data, "aaaaaaaaaaaa")), { version: 0, readableFrom: 0 });
 });

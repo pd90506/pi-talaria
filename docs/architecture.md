@@ -15,6 +15,8 @@ Pi Durable 1.5.0 keeps schema version 2, but it stores `pi.live` at version 3, a
 
 Pi Durable 1.6.0 stores its tool tasks (`pi.tool`) at version 4 and its generation tasks (`pi.generation`) at version 3. An older Pi Durable does not run such tasks (`task_too_old`), and takes a sleep without `until` as due. Back up the complete data folder with the server stopped before upgrading to Pi Pocket 0.30.0, and do not go back to an older version with the same folder.
 
+Pi Durable 1.8.0 moves `pocket.sqlite` from schema 2 to 3 at its first open (indexed strings stored as plain text), and Pi Durable 1.7.0 or older cannot open it after that. This is data version 2 (`src/server/data-version.ts`): a release switch takes a database copy first, and a rollback to a release from before refuses unless that copy goes back.
+
 Scheduled messages, PR watches, repository watches, and PiP reports held while PiP is off use durable `sleepUntil()` checkpoints. A sleeping task holds no invocation and resumes at its saved phase when the harness clock reaches its deadline. The task graph includes these tasks with status `sleeping`.
 
 Some state lives in this process alone, and a restart forgets it. For example:
@@ -53,7 +55,7 @@ Extensions never see `PocketApp`. They get `PocketHost` (`host.ts`), whose funct
 
 `host.pendingApprovals` (`pending-approvals.ts`) observes the internal approval service in `host.ts`. It filters waits for the source session's requester and everyone who can see the source. It does not pass on commands, arguments, reasons, or answers. The guard hook keeps a wait's first creation time in its Durable call memo, so a resumed run can show the same wait. Approval decisions still use the app's existing paths.
 
-`host.annotateTurns` (`turn-notes.ts`) relies on Pi Durable's admission: an input to an idle conversation with an empty `pi.inbox` is placed in the admitting commit, so `Commands.submit` admits it with `submit(tx, draft)` and appends each `pocket.turn-note` entry after it in that commit. A queued input is placed later by Durable's boundary, which no Pocket code joins, so it gets no note. Each annotator gets its own notes in the active context (`Conversation.context()`: from the newest compaction or reset on), so a compaction keeps only those in the messages it keeps, and an annotator that finds none of its own can give the whole state again. Pi Durable would need an input draft that carries its own entries (placed at the same boundary, dropped on withdraw) for queued turns.
+`host.annotateTurns` (`turn-notes.ts`) relies on Pi Durable's admission: an input to an idle conversation with an empty `pi.inbox` is placed in the admitting commit, so `Commands.submit` admits it with `admit(tx, draft)` and appends each `pocket.turn-note` entry after it in that commit. A queued input is placed later by Durable's boundary, which no Pocket code joins, so it gets no note. Each annotator gets its own notes in the active context (`Conversation.context()`: from the newest compaction or reset on), so a compaction keeps only those in the messages it keeps, and an annotator that finds none of its own can give the whole state again. Pi Durable would need an input draft that carries its own entries (placed at the same boundary, dropped on withdraw) for queued turns.
 
 ## Workspace execution providers
 
