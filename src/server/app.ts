@@ -476,6 +476,8 @@ export class PocketApp {
     #quieted = new Set<ConversationId>();
     /** When each conversation's last run ended, since this server started: peek tiles show sessions done since a look. */
     readonly #endedAt = new Map<ConversationId, number>();
+    /** The submissions that the commit which ended each conversation's last run settled (`endedBy`). */
+    readonly #endedBy = new Map<ConversationId, ReadonlySet<number>>();
     /**
      * Conversations whose last run ended because the model or provider failed (not stopped by someone), since this
      * server started: the session list marks them until their next run starts.
@@ -1196,10 +1198,19 @@ export class PocketApp {
         // How each run in this commit stopped, read before the live document ends it: both land here, in either order.
         const failedNow = new Map<ConversationId, string>();
         const abortedNow = new Set<ConversationId>();
+        // The submissions this commit settled: a run that ends here answered them (`endedBy`).
+        const settledNow = new Map<ConversationId, Set<number>>();
 
         for (const change of publication.changes) {
             if (change.type !== "submission") {
                 continue;
+            }
+
+            if (change.value.status === "done" || change.value.status === "unanswered") {
+                const settled = settledNow.get(change.value.conversationId) ?? new Set<number>();
+
+                settled.add(Number(change.value.id));
+                settledNow.set(change.value.conversationId, settled);
             }
 
             const text = failureText(change.value.status, change.value.reason, change.value.detail);
@@ -1254,7 +1265,7 @@ export class PocketApp {
 
         for (const change of publication.changes) {
             if (change.type === "document") {
-                if (this.#documentCommitted(change, failedNow, abortedNow)) {
+                if (this.#documentCommitted(change, failedNow, abortedNow, settledNow)) {
                     sessionsChanged = true;
                 }
             } else if (change.type === "submission") {
@@ -1333,6 +1344,7 @@ export class PocketApp {
         change: Extract<DocumentCommitChange, { type: "document" }>,
         failedNow: ReadonlyMap<ConversationId, string>,
         abortedNow: ReadonlySet<ConversationId>,
+        settledNow: ReadonlyMap<ConversationId, ReadonlySet<number>>,
     ): boolean {
         const kind = change.record.kind;
         const id = change.conversationId;
@@ -1366,6 +1378,11 @@ export class PocketApp {
 
                 // A sandbox's stop of a run the copy caught is no end to act on.
                 const quieted = !busy && this.#quieted.delete(id);
+
+                // Before `run.ended`: its listeners read which inputs the run answered, whatever starts next.
+                if (!busy) {
+                    this.#endedBy.set(id, settledNow.get(id) ?? new Set());
+                }
 
                 // For extensions (`host.on`): PiP's runs are its person's alone.
                 if (this.#sessions[String(session)]?.pip === undefined && !quieted) {
@@ -2887,6 +2904,14 @@ export class PocketApp {
                 ? { other: true as const }
                 : {}),
         };
+    }
+
+    /**
+     * The submissions that the commit which ended `id`'s last run settled: the inputs that run answered. Set before
+     * `run.ended` is emitted, so a listener reads the run that just ended even when another starts at once.
+     */
+    endedBy(id: ConversationId): ReadonlySet<number> | undefined {
+        return this.#endedBy.get(id);
     }
 
     isBusy(id: ConversationId): boolean {

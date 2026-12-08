@@ -255,6 +255,14 @@ Measured on the owner's Develop pi-talaria project (2026-11-29): the coordinator
 - **Sync:** `watch` in `linked-sessions.ts`.
 - **Upstream:** yes: upstream loses a report the same way when a restart comes between a run's end and its delivery.
 
+### Run-end reports keyed by the run's answer, owed when the lead cannot take them (this PR)
+
+- **What:** a report is keyed by its run's answer (else its input), read from the inputs that the commit which ended the run settled (`app.endedBy`), so a run that starts next changes nothing, and the answer is found past any number of tool results. Only the lead's checks apply: a worker in plan mode reports. A report the lead cannot take now (a spend limit, someone else's turn: a 409) is owed and tried again when a limit changes and every 30 seconds, with one notice, instead of being lost.
+- **Why:** ported from upstream pi-pocket 0.33.0 (`ad844781`, "a worker's run-end report is not lost"), written into this fork's `linked-sessions.ts` (the catch-up sweep, batch windows, and heard thread answers stay the fork's).
+- **Files:** `linked-sessions.ts`, `app.ts` (`endedBy`).
+- **Kind:** Core, C5.
+- **Upstream:** has its own version.
+
 ## Small additions
 
 ### #12 Pi's reactions (`d43c215c`)
