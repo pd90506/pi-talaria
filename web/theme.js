@@ -109,11 +109,11 @@ const DEFAULTS = {
 };
 
 /**
- * What the one look fixes, which code elsewhere still reads: tiled windows (separate cards with gaps), the system's
+ * What the one look fixes, which code elsewhere still reads: flush panels split by hairlines (no tiled cards), the system's
  * motion, the usual spacing and widths, no session tabs, and every slot in the app's own order.
  */
 const FIXED = {
-    tiling: true,
+    tiling: false,
     motion: "auto",
     density: "comfortable",
     width: "comfortable",
@@ -291,7 +291,7 @@ export function apply() {
         mode: modeOf(palette),
         theme: "pocket",
         colors: palette.id,
-        tiling: "on",
+        tiling: "off",
         motion: motionLevel(),
         rail: "off",
         density: "comfortable",
