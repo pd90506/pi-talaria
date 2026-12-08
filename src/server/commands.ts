@@ -1459,7 +1459,7 @@ export class Commands {
                     return false;
                 }
 
-                await conversation.submit(tx, {
+                await conversation.admit(tx, {
                     type: "input",
                     content: item.content as unknown as UserInput,
                     whenBusy: item.mode,
@@ -1773,7 +1773,7 @@ export class Commands {
 
                 if (live.run === undefined && "content" in input) {
                     return {
-                        submissionId: await conversation.submit(tx, {
+                        submissionId: await conversation.admit(tx, {
                             type: "input",
                             content: input.content,
                             requestId: input.requestId,

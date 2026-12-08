@@ -1,15 +1,16 @@
 # pi-talaria: changes against upstream
 
-pi-talaria ([pd90506/pi-talaria](https://github.com/pd90506/pi-talaria)) is a fork of Pi Pocket ([TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket)). This file lists every change that the fork makes against upstream, and tells how to sync upstream. [AGENTS.md](AGENTS.md#this-fork-pi-talaria) has the rules for new changes. Each new fork PR must add or update its entry here.
+pi-talaria ([pd90506/pi-talaria](https://github.com/pd90506/pi-talaria)) is a fork of Pi Pocket ([TannerMidd/pi-pocket](https://github.com/TannerMidd/pi-pocket)). This file lists every change that the fork makes against upstream, how to keep the Pi packages upgradable, and how to take features from upstream. [AGENTS.md](AGENTS.md#this-fork-pi-talaria) has the rules for new changes. Each new fork PR must add or update its entry here.
 
 ## The fork point
 
 - **Fork point:** `8892071f` ("Merge pull request #385 from TannerMidd/docs/main-readme-refresh", 2026-11-22). It is `git merge-base upstream/main main`.
-- **Since then:** 47 PRs on `main` (#1 to #50; #3, #44, and #49 were closed without a merge). Upstream had no new commits when this file was written (2026-11-28).
+- **Upstream since then:** not merged; see [Taking features from upstream pi-pocket](#taking-features-from-upstream-pi-pocket).
+- **Fork PRs:** 47 PRs on `main` (#1 to #50; #3, #44, and #49 were closed without a merge). Upstream had no new commits when this file was written (2026-11-28).
 - **Size:** about 320 files changed, +17,600 and −41,700 lines. Most of the removed lines are features that a single-user install does not need (see [Removed features](#removed-features)).
 - **Names that stay upstream's:** the package is still `pi-pocket` (`package.json`, version 0.30.1, with upstream's `repository` and `homepage`), the command is `pi-pocket`, and the environment variables are `PI_POCKET_*`. Only new settings use `PI_TALARIA_*`. Keep it so: a rename touches every file and makes each sync a conflict.
 - **Data folder:** the code default is still `~/.pi-pocket`, or `PI_POCKET_DIR` (`src/server/config.ts`, `src/launcher/data-dir.ts`). This install runs with `--data ~/.pi-talaria` from its systemd unit, with `PI_CODING_AGENT_DIR=~/.pi-talaria/agent`. The docs say `~/.pi-pocket` for the default; read it as "the data folder".
-- **Stored data:** `DATA_VERSION` is 1 and `READABLE_FROM` is 0 (`src/server/data-version.ts`, from #30). No fork PR raised them. The only document kind removed is `pocket.memory` (#20); the fork added no document kind to `src/server/docs.ts`. Its own documents use module names (`x.talaria-projects.projects`).
+- **Stored data:** `DATA_VERSION` and `READABLE_FROM` are 2 (`src/server/data-version.ts`, from #30), raised by the Pi 1.8.0 upgrade: Pi Durable 1.8.0 migrates `pocket.sqlite` to schema 3, which older releases cannot open. The only document kind removed is `pocket.memory` (#20); the fork added no document kind to `src/server/docs.ts`. Its own documents use module names (`x.talaria-projects.projects`).
 - **Extension API level:** `POCKET_API` is still 2. The new `pocket` members (#8, #15, #37, #46, #47, #50) are experimental, marked "0.31.0" in [api-versions.md](docs/extensions/reference/api-versions.md).
 
 ## How to read an entry
@@ -334,50 +335,33 @@ These PRs remove upstream features that a single-user install does not need. The
 - **Sync:** mostly new files, so few conflicts. Watch `bin/pi-pocket.js`, `src/launcher/main.ts`, `src/server/main.ts`, and the `PI_POCKET_*` options there.
 - **Upstream:** maybe. Slots, `preflight`, and data versions are general; the names (`PI_TALARIA_*`, "pi-talaria" in words) must change first.
 
-## How to sync upstream
+## Pi packages: keep them upgradable
 
-The `upstream` remote is fetch-only. Never push to it.
+The seven `@earendil-works/*` packages (`chord`, `pi-ai`, `pi-codemode`, `pi-coding-agent`, `pi-durable`, `pi-mcp`, `pi-schema`) are the layer this app runs on. They must stay upgradable from upstream ([earendil-works/pi](https://github.com/earendil-works/pi)):
 
-1. **Set up once.**
+- **From npm only, one exact version for all seven.** They are released together; `package.json` pins each to the same version (no `^`).
+- **No changes of ours inside them.** No `patch-package`, no edits in `node_modules`, no copied source, and imports only from their published entry points (never `dist/` or `src/`). What Pi Durable does not do, our code does on top of it: an extension, a hook, or a wrapper.
+- **Upgrade soon after each release**, one PR per release (or per jump):
+    1. Read `packages/durable/CHANGELOG.md` (and the other packages' "Breaking Changes") from our version to the new one.
+    2. Set the seven versions, `npm install`, then `npm run check`: the type errors are the call sites to change. Also search for shapes the types do not catch (hook results, parks, signal states written in plain objects).
+    3. If a release migrates stored data (a SQLite schema version), raise `DATA_VERSION` and `READABLE_FROM` in `src/server/data-version.ts`, so a rollback never starts an older release on data it cannot open, and take a database copy before the first start (a release switch takes one by itself).
+    4. `npm run check && npm run lint && npm test`, then note the upgrade in the list below.
+- **Upgrades so far:** 1.6.0 (fork point) → 1.8.0 (this PR; 1.8.0 moves `pocket.sqlite` from schema 2 to 3, so data version 2).
 
-    ```sh
-    git remote add upstream https://github.com/TannerMidd/pi-pocket.git
-    git remote set-url --push upstream DISABLED
-    ```
+## Taking features from upstream pi-pocket
 
-2. **See what is new.**
+Upstream pi-pocket is a reference, not a branch to merge: the fork changed and removed too much (see above), and a merge would bring back removed features in every conflict.
 
-    ```sh
-    git fetch upstream
-    git log --oneline $(git merge-base origin/main upstream/main)..upstream/main
-    ```
-
-3. **Merge on a branch, not on `main`.** Use a merge, not a rebase: the fork's 47 PRs stay as they are, and the next merge-base moves forward.
-
-    ```sh
-    git switch -c sync/upstream-$(date +%F) origin/main
-    git merge upstream/main
-    ```
-
-4. **Resolve conflicts with this file.**
-    - A removed file that upstream changed: keep it removed (`git rm <file>`), unless the owner wants the feature back. Read the upstream change: a security fix in a removed file can apply to fork code too.
-    - Hot spots: `src/server/linked-sessions.ts`, `src/server/host.ts`, `src/server/app.ts`, `src/server/pip.ts`, `src/server/commands.ts`, `src/server/reload.ts` (module order), `types/pocket.d.ts`, `web/extension-ui.js`, `web/app.js`, `web/transcript.js`, `web/sessions.js`, `web/style.css`. Keep both sides: upstream's fix and the fork's extension point.
-    - `src/server/data-version.ts`: if upstream adds its own data version, keep the higher numbers and read both release notes. Never lower either value.
-    - `package.json`: take upstream's dependency versions; keep the name `pi-pocket`.
-    - Docs: take upstream's text, then put the fork's entries back (Projects, Versions, dev instances) and take out removed features again.
-5. **Check.**
+1. **See what is new** (a shallow, blob-less clone is enough):
 
     ```sh
-    npm install
-    npm run check && npm run lint && npm test
+    git clone --filter=blob:none https://github.com/TannerMidd/pi-pocket /tmp/pi-pocket
+    git -C /tmp/pi-pocket log --no-merges --oneline 8892071f..origin/main
     ```
 
-    All of them pass on `main`. The two UI tests `linked-message-ui` and `pip-board-ui` can time out under load: run them alone before you take one as broken.
-
-6. **Try it.** Run the branch as a dev instance (`dev_instance start`) and use Projects, the side dock, and a phone width.
-7. **Open one PR** against `pd90506/pi-talaria` named "Sync upstream to <sha>". Its description lists the upstream PRs taken and each conflict and how it was resolved. Update the fork point at the top of this file after the merge.
-
-To send a fork change upstream, make a branch from `upstream/main`, cherry-pick the core commit only (C17), rename fork names, and open the PR from a fork on GitHub, never by a push to `upstream`.
+2. **Choose.** Port fixes and features in what the fork keeps (Agent Teams, subagents, linked sessions, background, schedules, limits, files, security). Skip what the fork removed (see [Single-user and one look](#single-user-and-one-look-removals)) unless the owner asks.
+3. **Port by hand**, one PR per topic: read the upstream diff, write the change in this code, bring its tests. Name the upstream commits in the PR and in its entry here.
+4. **Never push to upstream.**
 
 ### A thread's checklist shows in its conversation, as a card that folds (this PR)
 
