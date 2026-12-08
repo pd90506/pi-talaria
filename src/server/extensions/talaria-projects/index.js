@@ -1284,12 +1284,34 @@ export default function setup(pocket) {
         }`;
     }
 
-    /** The top of the session list: PiP, then each active project; a tap opens it. */
+    /** Whether the sidebar's Projects section shows its projects ("0": folded under its head), kept per browser. */
+    const PROJECTS_OPEN_KEY = "talaria-sidebar-projects-open";
+
+    const readProjectsOpen = () => {
+        try {
+            return localStorage.getItem(PROJECTS_OPEN_KEY) !== "0";
+        } catch {
+            return true;
+        }
+    };
+
+    /** The top of the session list: PiP, then each active project; a tap opens it. Projects fold under their head. */
     function ProjectsNav() {
         const { data, failure: failed } = useProjects();
         const shown = useShown();
         const current = projectOf(data, shown);
         const projects = active(data);
+        const [open, setOpen] = useState(readProjectsOpen);
+
+        const toggle = () => {
+            try {
+                localStorage.setItem(PROJECTS_OPEN_KEY, open ? "0" : "1");
+            } catch {
+                // Not kept where storage is blocked: it still folds for now.
+            }
+
+            setOpen(!open);
+        };
 
         return html`<nav class="talaria-nav" aria-label="PiP and projects">
             <button
@@ -1300,8 +1322,17 @@ export default function setup(pocket) {
                 <${Icon} name="pip" size=${16} />
                 <span class="talaria-nav-name">PiP</span>
             </button>
-            <div class="talaria-nav-head">
-                <span>Projects</span>
+            <div class=${`talaria-nav-head ${open ? "" : "folded"}`}>
+                <button
+                    type="button"
+                    class="talaria-nav-fold"
+                    aria-expanded=${open}
+                    title=${open ? "Hide projects" : "Show projects"}
+                    onClick=${toggle}
+                >
+                    <span>Projects</span>
+                    <${Icon} name="down" size=${11} />
+                </button>
                 <button
                     type="button"
                     class="talaria-nav-all"
@@ -1312,8 +1343,9 @@ export default function setup(pocket) {
                     <${Icon} name="plus" size=${14} />
                 </button>
             </div>
-            ${failed && !data && html`<div class="muted small">${failed}</div>`}
+            ${open && failed && !data && html`<div class="muted small">${failed}</div>`}
             ${
+                open &&
                 data &&
                 projects.length === 0 &&
                 html`<button
@@ -1324,7 +1356,7 @@ export default function setup(pocket) {
                     Make a project
                 </button>`
             }
-            ${projects.map(
+            ${(open ? projects : []).map(
                 (project) =>
                     html`<button
                         key=${project.id}
