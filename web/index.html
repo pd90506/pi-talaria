@@ -41,7 +41,7 @@
                         (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
                     root.dataset.mode = light ? "light" : "dark";
                     root.dataset.theme = "pocket";
-                    root.dataset.tiling = "on";
+                    root.dataset.tiling = "off";
                     if (look && look.pair) {
                         var chosen = look.pair[light ? "light" : "dark"];
                         var colors = "";
