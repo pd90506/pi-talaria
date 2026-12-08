@@ -1,12 +1,16 @@
 /**
- * MCP connectors: each tool of a remote MCP server (streamable HTTP) becomes a Pi tool named `mcp__<server>__<tool>`.
- * The owner adds servers and signs in to them on the Plugins page; servers without an `Authorization` header sign in
- * with OAuth, in the browser, and come back to the app. Tools with `readOnlyHint` repeat safely after a restart; others
+ * MCP connectors: each tool of an MCP server becomes a Pi tool named `mcp__<server>__<tool>`. A server is remote
+ * (streamable HTTP, `url`) or a local program this computer starts (stdio, `command`), like Claude's desktop
+ * extensions. The owner adds servers and signs in to them on the Plugins page; remote servers without an
+ * `Authorization` header sign in with OAuth, in the browser, and come back to the app. A local program gets only a
+ * few plain variables of the app's environment (PATH, HOME, locale, proxies) plus its own `env`, where `${key1}`…
+ * stands for a secret key. Tools with `readOnlyHint` repeat safely after a restart; others
  * do not. It reads and writes files only in `x.mcp/` of the data folder (tool lists, sign-ins, long outputs), and
  * connects only to the servers in its settings.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import {
     createMcpToolName,
@@ -20,10 +24,12 @@ import {
     McpTimeoutError,
     mcpServerSummary,
     normalizeMcpInputSchema,
+    StdioTransport,
     StreamableHttpTransport,
     toLlmContent,
     validateMcpServerConfig,
     type McpHttpServerConfig,
+    type McpStdioServerConfig,
     type Tool as McpTool,
 } from "@earendil-works/pi-mcp";
 import {
@@ -44,10 +50,14 @@ import {
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 
 export type Exposure = "direct" | "deferred" | "codemode" | "hidden";
+/** A local program's launch: what `command` servers add. */
+export type LocalLaunch = Pick<McpStdioServerConfig, "command" | "args" | "env" | "cwd">;
 export type McpServer = McpHttpServerConfig & {
     name: string;
     exposure: Exposure;
     toolExposure: Record<string, Exposure>;
+    /** Set for a local (stdio) server, whose `url` is then empty. */
+    local?: LocalLaunch;
 };
 type Cached = { url: string; instructions?: string; tools: McpTool[] };
 /** A sign-in waiting for the browser to come back: plain data, kept in a file so a reload does not lose it. */
@@ -56,6 +66,38 @@ type Pending = { authorization: McpSignInRedirect; redirectUrl: string; expires:
 const KEYS = ["key1", "key2", "key3", "key4"] as const;
 const EXPOSURES = new Set<Exposure>(["direct", "deferred", "codemode", "hidden"]);
 const LOAD_TIMEOUT_MS = 8_000;
+/** A local program may first be fetched (uvx, npx): it gets longer to start. */
+const LOCAL_LOAD_TIMEOUT_MS = 45_000;
+/** The app's own variables a local program sees; its secrets (other keys, tokens) stay out. */
+const PASSED_ENV = [
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TMPDIR",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "REQUESTS_CA_BUNDLE",
+    "SystemRoot",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "USERPROFILE",
+];
 const REFRESH_TIMEOUT_MS = 20_000;
 /** How long a sign-in waits for the browser to come back. */
 const SIGN_IN_MS = 15 * 60_000;
@@ -90,7 +132,7 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
             name: "servers",
             label: "Servers (JSON)",
             description:
-                'mcp.json format: {"mcpServers": {"alphaxiv": {"url": "https://api.alphaxiv.org/mcp/v1"}}}. Per server: url, headers, oauth, enabled, exposure (deferred, direct, codemode, hidden), toolExposure, timeout (s), description. Use ${key1} in headers for a secret key. The Plugins page edits this for you.',
+                'mcp.json format: {"mcpServers": {"alphaxiv": {"url": "https://api.alphaxiv.org/mcp/v1"}}}. Per server: url, headers, oauth, or command, args, env (a local program), enabled, exposure, toolExposure, timeout (s), description. ${key1} in headers or env is a secret key. The Plugins page edits this.',
             type: "text",
             default: "",
             placeholder: '{"mcpServers": {}}',
@@ -98,7 +140,7 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         ...KEYS.map((name, at) => ({
             name,
             label: `Secret ${at + 1}`,
-            description: `An API key or token. Use it in a header as \${${name}}, e.g. "Authorization": "Bearer \${${name}}".`,
+            description: `An API key or token. Use it in a header or a local program's env as \${${name}}, e.g. "Authorization": "Bearer \${${name}}".`,
             type: "text" as const,
             secret: true,
         })),
@@ -127,21 +169,22 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
     const problems: string[] = [];
     const servers = parseServers(String(web.setting("servers") ?? ""), problems);
 
-    function headersOf(server: McpServer): Record<string, string> {
+    /** Header or env values with `${key1}`… filled in; `what` names a header or variable. */
+    function withSecrets(values: Record<string, string> | undefined, what: string) {
         const out: Record<string, string> = {};
 
-        for (const [key, value] of Object.entries(server.headers ?? {})) {
+        for (const [key, value] of Object.entries(values ?? {})) {
             out[key] = value.replace(/\$\{([A-Za-z0-9_]+)\}/g, (_, name: string) => {
                 if (!(KEYS as readonly string[]).includes(name)) {
                     throw new Error(
-                        `header ${key} uses \${${name}}: only \${key1}..\${key4} can be used`,
+                        `${what} ${key} uses \${${name}}: only \${key1}..\${key4} can be used`,
                     );
                 }
 
                 const value = secret(name);
 
                 if (!value) {
-                    throw new Error(`header ${key} uses \${${name}}, but ${name} is not set`);
+                    throw new Error(`${what} ${key} uses \${${name}}, but ${name} is not set`);
                 }
 
                 return value;
@@ -149,6 +192,35 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         }
 
         return out;
+    }
+
+    const headersOf = (server: McpServer) => withSecrets(server.headers, "header");
+
+    /** A local program's environment: a few of the app's plain variables, then its own. */
+    function envOf(launch: LocalLaunch): Record<string, string> {
+        const out: Record<string, string> = {};
+
+        for (const name of PASSED_ENV) {
+            const value = process.env[name];
+
+            if (value !== undefined) {
+                out[name] = value;
+            }
+        }
+
+        // A service's PATH often lacks the per-user folders uv, pipx, and cargo install into.
+        const home = homedir();
+        const path = (out.PATH ?? "").split(delimiter).filter(Boolean);
+
+        for (const extra of [join(home, ".local", "bin"), join(home, ".cargo", "bin")]) {
+            if (!path.includes(extra)) {
+                path.push(extra);
+            }
+        }
+
+        out.PATH = path.join(delimiter);
+
+        return { ...out, ...withSecrets(launch.env, "variable") };
     }
 
     // ── OAuth state, a file per server ──────────────────────────────────────
@@ -201,29 +273,46 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         if (pending === undefined) {
             const made = (async () => {
                 const client = new McpClient({ ...CLIENT, requestTimeoutMs: timeoutMs });
-                const transport = new StreamableHttpTransport({
-                    url: server.url,
-                    headers: headersOf(server),
-                    ...(usesOAuth(server)
-                        ? {
-                              authProvider: createMcpAuthProvider({
-                                  serverUrl: server.url,
-                                  store: store(server),
-                                  settings: () => oauthSettings(server),
-                                  clientName: CLIENT_NAME,
-                                  onChallenge: (challenge) =>
-                                      challenges.set(server.name, challenge),
-                              }),
-                          }
-                        : {}),
-                });
+                const transport = server.local
+                    ? localTransport(server.local)
+                    : new StreamableHttpTransport({
+                          url: server.url,
+                          headers: headersOf(server),
+                          ...(usesOAuth(server)
+                              ? {
+                                    authProvider: createMcpAuthProvider({
+                                        serverUrl: server.url,
+                                        store: store(server),
+                                        settings: () => oauthSettings(server),
+                                        clientName: CLIENT_NAME,
+                                        onChallenge: (challenge) =>
+                                            challenges.set(server.name, challenge),
+                                    }),
+                                }
+                              : {}),
+                      });
 
                 client.onClose(() => {
                     if (clients.get(server.name) === made) {
                         clients.delete(server.name);
                     }
                 });
-                await client.connect(transport);
+
+                try {
+                    await client.connect(transport);
+                } catch (error) {
+                    // What a local program printed before it failed says more than "closed".
+                    const printed =
+                        transport instanceof StdioTransport ? transport.stderr.trim() : "";
+
+                    if (printed && !(error instanceof McpTimeoutError)) {
+                        throw new Error(`it stopped: ${clip(lastLines(printed))}`, {
+                            cause: error,
+                        });
+                    }
+
+                    throw error;
+                }
 
                 return client;
             })();
@@ -238,6 +327,17 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         }
 
         return pending;
+    }
+
+    function localTransport(launch: LocalLaunch) {
+        return new StdioTransport({
+            command: launch.command,
+            args: launch.args ?? [],
+            ...(launch.cwd ? { cwd: launch.cwd } : {}),
+            env: envOf(launch),
+            inheritEnv: false,
+            stderr: "pipe",
+        });
     }
 
     async function disconnect(name: string) {
@@ -256,7 +356,7 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
         try {
             const cached = JSON.parse(readFileSync(cacheFile(server), "utf8")) as Cached;
 
-            return cached.url === server.url ? cached : undefined;
+            return cached.url === whereOf(server) ? cached : undefined;
         } catch {
             return undefined;
         }
@@ -265,7 +365,11 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
     async function fetchTools(server: McpServer, timeoutMs: number): Promise<Cached> {
         const client = await withTimeout(connect(server, timeoutMs), timeoutMs);
         const tools = await client.listTools({ timeoutMs });
-        const cached: Cached = { url: server.url, instructions: client.instructions, tools };
+        const cached: Cached = {
+            url: whereOf(server),
+            instructions: client.instructions,
+            tools,
+        };
 
         writePrivate(cacheFile(server), JSON.stringify(cached));
 
@@ -296,7 +400,13 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
             .filter((server) => server.enabled !== false)
             .map(async (server) => {
                 try {
-                    lists.set(server.name, await fetchTools(server, LOAD_TIMEOUT_MS));
+                    lists.set(
+                        server.name,
+                        await fetchTools(
+                            server,
+                            server.local ? LOCAL_LOAD_TIMEOUT_MS : LOAD_TIMEOUT_MS,
+                        ),
+                    );
                     status.set(server.name, { state: "connected", detail: "" });
                 } catch (error) {
                     await disconnect(server.name);
@@ -479,6 +589,14 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
 
         if ((error as Error)?.name === "AbortError" || (error as Error)?.name === "McpAbortError") {
             return "stopped";
+        }
+
+        if (server.local && (error as NodeJS.ErrnoException)?.code === "ENOENT") {
+            return `${server.local.command} is not installed on this computer${server.local.command === "uvx" ? " (install uv: https://docs.astral.sh/uv/)" : ""}`;
+        }
+
+        if (server.local && /^it stopped: /.test((error as Error)?.message ?? "")) {
+            return clip((error as Error).message);
         }
 
         return `could not connect: ${clip((error as Error)?.message ?? String(error))}`;
@@ -679,10 +797,11 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
 
         return {
             name: server.name,
-            url: server.url,
+            url: whereOf(server),
+            local: server.local !== undefined,
             description: server.description ?? "",
             enabled: server.enabled !== false,
-            auth: usesOAuth(server) ? "oauth" : "header",
+            auth: server.local ? "local" : usesOAuth(server) ? "oauth" : "header",
             signedIn: usesOAuth(server) ? signedIn(server) : undefined,
             signingIn: readPending(server) !== undefined,
             exposure: server.exposure,
@@ -753,7 +872,7 @@ export default async function mcp(host: PocketHost, web: ExtensionWeb) {
                 ...servers.map((server) => {
                     const shown = describeServer(server);
 
-                    return `${server.name} (${server.url}): ${shown.state}${shown.detail ? ` (${shown.detail})` : ""}; ${shown.tools.length} tools, exposure ${server.exposure}, auth ${usesOAuth(server) ? "OAuth" : "header"}`;
+                    return `${server.name} (${whereOf(server)}): ${shown.state}${shown.detail ? ` (${shown.detail})` : ""}; ${shown.tools.length} tools, exposure ${server.exposure}, auth ${server.local ? "local program" : usesOAuth(server) ? "OAuth" : "header"}`;
                 }),
             ].join("\n"),
         }),
@@ -853,9 +972,19 @@ function writePrivate(file: string, text: string) {
     renameSync(`${file}.tmp`, file);
 }
 
-/** Servers without an `Authorization` header sign in with OAuth. */
-export const usesOAuth = (server: Pick<McpServer, "headers">) =>
+/** Remote servers without an `Authorization` header sign in with OAuth; local programs never do. */
+export const usesOAuth = (server: Pick<McpServer, "headers" | "local">) =>
+    server.local === undefined &&
     !Object.keys(server.headers ?? {}).some((key) => key.toLowerCase() === "authorization");
+
+/** Where a server is: its address, or the command line of a local program. */
+export const whereOf = (server: Pick<McpServer, "url" | "local">) =>
+    server.local ? [server.local.command, ...(server.local.args ?? [])].join(" ") : server.url;
+
+/** The last few lines of what a program printed: the error is usually there. */
+function lastLines(text: string) {
+    return text.split(/\r?\n/).filter(Boolean).slice(-3).join(" | ");
+}
 
 /** The `servers` setting's servers; what is wrong with it goes in `problems`. */
 export function parseServers(text: string, problems: string[]): McpServer[] {
@@ -891,14 +1020,25 @@ export function parseServers(text: string, problems: string[]): McpServer[] {
             continue;
         }
 
+        let config: McpHttpServerConfig & Record<string, unknown> & { local?: LocalLaunch };
+
         if (result.kind === "stdio") {
-            problems.push(
-                `server "${name}": only remote (url) servers are supported here, not command (stdio)`,
-            );
-            continue;
+            const { command, args, env, cwd, type: _type, ...rest } = result.config;
+
+            config = {
+                ...rest,
+                url: "",
+                local: {
+                    command,
+                    ...(args ? { args } : {}),
+                    ...(env ? { env } : {}),
+                    ...(cwd ? { cwd } : {}),
+                },
+            };
+        } else {
+            config = result.config as McpHttpServerConfig & Record<string, unknown>;
         }
 
-        const config = result.config as McpHttpServerConfig & Record<string, unknown>;
         let exposure = String(config.exposure ?? "deferred") as Exposure;
 
         if ((exposure as string) === "codemode-deferred") {
