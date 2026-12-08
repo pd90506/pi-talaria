@@ -22,8 +22,10 @@ const TABS = [
 const PREVIEW = 4;
 
 /**
- * Remote MCP servers people often add: each a streamable HTTP address. `key` is what an API key server needs instead of
- * a sign-in; `signInOnly` marks one that refuses API keys and takes only its OAuth sign-in.
+ * MCP servers people often add. Most are remote, a streamable HTTP address: `key` is what an API key server needs instead
+ * of a sign-in; `signInOnly` marks one that refuses API keys and takes only its OAuth sign-in. A `local` one is a program
+ * this computer starts (like a Claude desktop extension), configured by its `fields`: each fills one variable of its
+ * environment, a `secret` one through a secret key.
  */
 const SUGGESTED = [
     {
@@ -55,6 +57,45 @@ const SUGGESTED = [
         url: "https://huggingface.co/mcp",
         description: "Search models, datasets, Spaces, and papers",
         by: "Hugging Face",
+    },
+    {
+        name: "zotero",
+        title: "Zotero",
+        description:
+            "Search and read your Zotero library: items, notes, annotations, and collections",
+        by: "Zotero MCP (open source)",
+        about: "https://github.com/54yyyu/zotero-mcp",
+        // Through the Zotero web API, so it needs no Zotero app on this computer, only uv to fetch and run it.
+        local: {
+            command: "uvx",
+            args: ["--from", "zotero-mcp-server", "zotero-mcp", "serve"],
+            env: { ZOTERO_LOCAL: "false" },
+        },
+        fields: [
+            {
+                env: "ZOTERO_API_KEY",
+                label: "API key",
+                secret: true,
+                hint: "Create a private key on zotero.org (Settings, Security, Applications). Read access is enough to search; allow write access too to let Pi add items and notes.",
+                link: "https://www.zotero.org/settings/keys/new",
+                linkLabel: "Create a key",
+            },
+            {
+                env: "ZOTERO_LIBRARY_ID",
+                label: "Library ID",
+                hint: "Your userID, shown on the same page above your keys. For a group library, the number in the group's address.",
+                pattern: "^[0-9]+$",
+                bad: "Digits only.",
+            },
+            {
+                env: "ZOTERO_LIBRARY_TYPE",
+                label: "Library",
+                choices: [
+                    ["user", "My library"],
+                    ["group", "A group library"],
+                ],
+            },
+        ],
     },
     {
         name: "alphaxiv",
@@ -167,9 +208,9 @@ function suggestedAt(url) {
     return SUGGESTED.find((each) => bare(each.url) === bare(url));
 }
 
-/** The secret keys (key1…key4) a server's headers use, so they can be freed with it. */
+/** The secret keys (key1…key4) a server's headers or env use, so they can be freed with it. */
 function keysOf(entry) {
-    const text = JSON.stringify(entry?.headers ?? {});
+    const text = JSON.stringify([entry?.headers ?? {}, entry?.env ?? {}]);
 
     return [...new Set([...text.matchAll(/\$\{(key[1-4])\}/g)].map((match) => match[1]))];
 }
@@ -185,8 +226,8 @@ async function mcpSettings() {
 }
 
 /** Wait until the MCP module loaded its new version: its servers list names (or no longer names) `name`. */
-async function settled(name, present) {
-    for (let tries = 0; tries < 40; tries += 1) {
+async function settled(name, present, most = 40) {
+    for (let tries = 0; tries < most; tries += 1) {
         await new Promise((resolve) => setTimeout(resolve, 250));
 
         try {
@@ -645,6 +686,54 @@ export default function (pocket) {
         return server;
     }
 
+    /**
+     * Add a local program (a suggested one's launch), its fields filled: plain ones go in its env as they are, secret
+     * ones into free secret keys that its env names.
+     */
+    async function addLocalServer({ name, description, launch, fields, values }) {
+        const { text } = await mcpSettings();
+        const shown = await app("extension-settings/mcp");
+        const free = ["key1", "key2", "key3", "key4"].filter((key) => !shown.set?.includes(key));
+        const env = { ...(launch.env ?? {}) };
+        const change = {};
+
+        for (const field of fields) {
+            const value = String(values[field.env] ?? "").trim();
+
+            if (field.secret) {
+                const key = free.shift();
+
+                if (key === undefined) {
+                    throw new Error(
+                        "All four secret keys are in use: free one in Extensions first.",
+                    );
+                }
+
+                env[field.env] = `\${${key}}`;
+                change[key] = value;
+            } else {
+                env[field.env] = value;
+            }
+        }
+
+        const entry = {
+            command: launch.command,
+            args: launch.args ?? [],
+            env,
+            ...(description ? { description } : {}),
+        };
+
+        change.servers = withServer(text, name, entry);
+        await app("extension-settings/mcp", change, "PUT");
+
+        // Its first start fetches the program: up to a minute.
+        const data = await settled(name, true, 240);
+
+        await refresh();
+
+        return data?.servers.find((each) => each.name === name);
+    }
+
     /** One plugin: its mark, name, and line; its action; its ⋯ menu. A click opens its details. */
     function Row({ row, change }) {
         const [menu, setMenu] = useState(false);
@@ -839,14 +928,16 @@ export default function (pocket) {
         const shows = (which) => tab === "all" || tab === which;
         const mcp = data.mcp;
         const addSuggested = (each) =>
-            pocket.openSheet("add-connector", {
-                preset: {
-                    name: each.name,
-                    url: each.url,
-                    description: each.description,
-                    key: each.key,
-                },
-            });
+            each.local
+                ? pocket.openSheet("add-local", { preset: each })
+                : pocket.openSheet("add-connector", {
+                      preset: {
+                          name: each.name,
+                          url: each.url,
+                          description: each.description,
+                          key: each.key,
+                      },
+                  });
 
         return html`<div class=${`plugins ${busy ? "busy" : ""}`}>
             <div class="plugins-bar">
@@ -1018,7 +1109,7 @@ export default function (pocket) {
         return html`<div class="plugins-detail-body">
             ${server.description && html`<p>${server.description}</p>`}
             <dl class="plugins-facts">
-                <dt>Address</dt>
+                <dt>${server.local ? "Runs" : "Address"}</dt>
                 <dd class="mono">${server.url}</dd>
                 <dt>Sign-in</dt>
                 <dd>
@@ -1027,7 +1118,9 @@ export default function (pocket) {
                             ? server.signedIn
                                 ? "Signed in with OAuth"
                                 : "OAuth, not signed in"
-                            : "API key in a header"
+                            : server.local
+                              ? "A program on this computer, its keys in its settings"
+                              : "API key in a header"
                     }
                 </dd>
                 <dt>State</dt>
@@ -1069,7 +1162,7 @@ export default function (pocket) {
                     </button>`
                 }
                 ${
-                    server.auth !== "oauth" &&
+                    server.auth === "header" &&
                     server.state === "error" &&
                     html`<button
                         type="button"
@@ -1399,6 +1492,114 @@ export default function (pocket) {
         </form>`;
     }
 
+    /** Add a suggested local connector: what it runs, and its fields (a key, an ID, a choice). */
+    function AddLocal({ preset, close }) {
+        const fields = preset.fields ?? [];
+        const [values, setValues] = useState(() =>
+            Object.fromEntries(fields.map((field) => [field.env, field.choices?.[0]?.[0] ?? ""])),
+        );
+        const [busy, setBusy] = useState(false);
+        const [error, setError] = useState(null);
+        const wrong = (field) =>
+            field.pattern &&
+            values[field.env].trim() &&
+            !new RegExp(field.pattern).test(values[field.env].trim());
+        const ready = fields.every((field) => values[field.env].trim() && !wrong(field));
+        const set = (env, value) => setValues((now) => ({ ...now, [env]: value }));
+        const runs = [preset.local.command, ...(preset.local.args ?? [])].join(" ");
+
+        const save = async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError(null);
+
+            try {
+                const server = await addLocalServer({
+                    name: preset.name,
+                    description: preset.description,
+                    launch: preset.local,
+                    fields,
+                    values,
+                });
+
+                close();
+                pocket.notify(
+                    server?.state === "connected" ? "info" : "warning",
+                    server?.state === "connected"
+                        ? `Added ${preset.title}: ${server.tools.length} tools.`
+                        : `Added ${preset.title}: ${server?.detail ?? "it did not start yet"}.`,
+                );
+            } catch (failure) {
+                setError(failure.message);
+            } finally {
+                setBusy(false);
+            }
+        };
+
+        return html`<form class="plugins-form" autocomplete="off" data-1p-ignore onSubmit=${save}>
+            <p class="muted small">
+                ${preset.description}. It runs on this computer as${" "}
+                <span class="mono">${runs}</span>, and its tools become Pi's, named${" "}
+                <span class="mono">mcp__${preset.name}__…</span>.${" "}
+                ${preset.about && html`<a href=${preset.about} target="_blank" rel="noreferrer">About it</a>`}
+            </p>
+            ${fields.map((field) => {
+                const id = `plugins-local-${field.env}`;
+
+                return html`<label class="small" for=${id}>${field.label}</label> ${
+                        field.choices
+                            ? html`<select
+                                  id=${id}
+                                  class="input"
+                                  value=${values[field.env]}
+                                  onChange=${(event) => set(field.env, event.currentTarget.value)}
+                              >
+                                  ${field.choices.map(
+                                      ([value, label]) =>
+                                          html`<option value=${value}>${label}</option>`,
+                                  )}
+                              </select>`
+                            : // A secret is a text field drawn as dots, not type="password", so password managers leave it.
+                              html`<input
+                                  id=${id}
+                                  class=${`input ${field.secret ? "plugins-secret" : ""}`}
+                                  type="text"
+                                  autocomplete="off"
+                                  autocapitalize="off"
+                                  autocorrect="off"
+                                  spellcheck=${false}
+                                  data-1p-ignore
+                                  data-lpignore="true"
+                                  data-bwignore
+                                  data-form-type="other"
+                                  value=${values[field.env]}
+                                  onInput=${(event) => set(field.env, event.currentTarget.value)}
+                              />`
+                    }
+                    ${wrong(field) && html`<div class="small plugins-bad">${field.bad}</div>`}
+                    ${
+                        (field.hint || field.link) &&
+                        html`<div class="small muted">
+                            ${field.hint}
+                            ${
+                                field.link &&
+                                html` <a href=${field.link} target="_blank" rel="noreferrer"
+                                    >${field.linkLabel ?? "Open"}</a
+                                >`
+                            }
+                        </div>`
+                    }`;
+            })}
+            ${error && html`<div class="error-box small">${error}</div>`}
+            <div class="plugins-actions">
+                <button type="submit" class="button primary" disabled=${busy || !ready}>
+                    ${busy ? "Adding… (the first start fetches it)" : "Add"}
+                </button>
+                <button type="button" class="button" onClick=${close}>Cancel</button>
+            </div>
+        </form>`;
+    }
+
     /** Add a skill from its SKILL.md, into Pi's own skills folder. */
     function AddSkill({ close }) {
         const [name, setName] = useState("");
@@ -1496,6 +1697,7 @@ export default function (pocket) {
     pocket.page({ id: "plugins", title: "Plugins", component: Plugins });
     pocket.sheet({ id: "plugin", title: "Plugin", component: PluginSheet });
     pocket.sheet({ id: "add-connector", title: "Add connector", component: AddConnector });
+    pocket.sheet({ id: "add-local", title: "Add connector", component: AddLocal });
     pocket.sheet({ id: "add-skill", title: "Add skill", component: AddSkill });
     pocket.sheet({ id: "add-extension", title: "Add extension", component: AddExtension });
     pocket.rail({
