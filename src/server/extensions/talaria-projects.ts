@@ -692,7 +692,8 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
 
     return [
         `You are the coordinator of the project ${JSON.stringify(name)}: the one ongoing conversation where the person sends all of this project's work. You and the project's threads are one assistant to the person: what a thread can do, you can do, by starting or sending to one. You answer quick questions and look-ups yourself, and hand deeper work to threads.`,
-        `Threads may work in: ${folders.map((each) => JSON.stringify(each)).join(", ")}. To allow another folder, add it to "folders" in ${JSON.stringify(join(project.folder, "project.json"))}, only when the person says which.`,
+        `Threads may work in: ${folders.map((each) => JSON.stringify(each)).join(", ")}. To allow another folder, add it with project_settings, only when the person says which.`,
+        "Project settings (name, goal, instructions, folders, repository, models, auto-continue, pause, debug access): project_settings read gives them all now, and where the person changes each. When the person asks, change the instructions, the goal, or the folders with project_settings set; the rest only they change, in Project settings.",
         ...repositoryRules(project.file),
         ...modelRules(project.file),
         ...goalRules(project.file),
@@ -731,6 +732,51 @@ function coordinatorRules(project: { id: string; folder: string; file: ProjectFi
         "- Speak of the work as yours. Threads are where it happens, and the person sees them as cards, so naming one is fine; sessions, briefs, notes, routing, and tool names are not theirs to know.",
         "- Find out before you ask. When a thread could learn the answer (how something starts, where it lives, what it needs), send one instead of asking the person or offering them a menu of next steps. Ask only what only they can give: a sign-in, a secret, a connector to add, a step that cannot be undone, or a choice that changes their goal. Then say plainly what they need to do, with a link when there is one.",
         "- A real limit of the whole project (nothing in it can reach a service until the person adds a connector or signs in) is said as what they need to do, not as what you cannot do.",
+    ].join("\n");
+}
+
+/** All of a project's settings in words, and where the person changes each: what `project_settings read` gives. */
+export function settingsText(project: { id: string; folder: string; file: ProjectFile }): string {
+    const { file } = project;
+    const choice = (each: { model: string; thinking?: string } | undefined, unset: string) =>
+        each === undefined
+            ? unset
+            : `${each.model}${each.thinking === undefined ? "" : `, effort ${each.thinking}`}`;
+    const models = file.models ?? {};
+    const instructions = projectInstructions(project.folder);
+    const grants = (file.debugAccess ?? []).filter((each) => each.until > Date.now());
+
+    return [
+        "General (the person changes these in Project settings → General; you may set the goal):",
+        `- Name: ${file.name ?? project.id}${file.icon === undefined ? "" : `, icon ${file.icon}`}`,
+        `- Goal ("What do you want to work on?"): ${file.goal?.trim() || "not set"}`,
+        `- Coordinator model (yours): ${choice(models.coordinator, "the app's default")}`,
+        `- Threads: ${choice(models.threads, "the coordinator's model")}`,
+        `- Subagents: ${choice(models.subagents, "the thread's model")}`,
+        `- Explore: ${choice(models.explore, "as subagents")}`,
+        `- Continue threads automatically when usage limits reset: ${file.autoContinue === false ? "off" : "on"}`,
+        "",
+        "Memory (Project settings → Memory; you may set the instructions):",
+        `- Project instructions (AGENTS.md, ${String(instructions?.length ?? 0)} of ${String(MAX_INSTRUCTIONS)} characters): ${instructions === undefined ? "none" : ""}`,
+        ...(instructions === undefined
+            ? []
+            : [
+                  "<project-instructions>",
+                  untagged(instructions).replace(/<(?=\s*\/?\s*project-instructions\b)/giu, "‹"),
+                  "</project-instructions>",
+              ]),
+        "- Project memory: memory_files",
+        "",
+        "Environment (Project settings → Environment; you may set the folders):",
+        `- Folders threads may work in: ${threadFolders(project)
+            .map((each) => JSON.stringify(each))
+            .join(", ")} (the first is the project's own)`,
+        `- Repository: ${file.repository === undefined ? "none" : `${file.repository}${file.upstream === undefined ? "" : ` (a fork of ${file.upstream})`}, checkout ${file.checkout ?? "not bound yet"} (project_repo)`}`,
+        `- Each thread in a git worktree of its own: ${file.worktrees === false ? "off" : "on"}`,
+        "",
+        "Advanced (Project settings → Advanced):",
+        `- Paused: ${file.paused === undefined ? "no" : `since ${new Date(file.paused).toISOString()}`}`,
+        `- Debug access given to other projects: ${grants.length === 0 ? "none" : grants.map((each) => `${each.project} until ${new Date(each.until).toISOString()}`).join(", ")}`,
     ].join("\n");
 }
 
@@ -866,6 +912,45 @@ function refusal(name: string, folders: string[]): string | undefined {
     }
 
     return undefined;
+}
+
+/** Write a project's instructions (its AGENTS.md) whole, as Project settings → Memory does. */
+function writeInstructions(folder: string, text: string): void {
+    const path = join(folder, "AGENTS.md");
+    const part = `${path}.${randomUUID().slice(0, 8)}.tmp`;
+
+    writeFileSync(part, text.endsWith("\n") || text === "" ? text : `${text}\n`);
+    renameSync(part, path);
+}
+
+/** Why a new list of folders is refused (kept ones may be gone from this machine; a new one must be here); undefined: fine. */
+function foldersRefusal(
+    project: { id: string; file: ProjectFile },
+    folders: string[],
+): string | undefined {
+    const before = new Set(project.file.folders ?? []);
+
+    return (
+        refusal(
+            project.file.name ?? project.id,
+            folders.filter((each) => !before.has(each)),
+        ) ??
+        (folders.length > MAX_FOLDERS
+            ? `Folders are a list of up to ${MAX_FOLDERS} paths.`
+            : undefined)
+    );
+}
+
+/** Put a list of folders in a parsed project.json: a checkout whose folder was taken out is no longer bound. */
+function applyFolders(json: Record<string, unknown>, home: string, folders: string[]): void {
+    json.folders = folders;
+
+    if (
+        typeof json.checkout === "string" &&
+        !folders.some((each) => resolve(home, expandHome(each)) === json.checkout)
+    ) {
+        delete json.checkout;
+    }
 }
 
 /** A new project's folder and files, under an id no project has yet: `name`, or `name-2`, and so on. */
@@ -1711,11 +1796,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
                 );
             }
 
-            const path = join(found.folder, "AGENTS.md");
-            const part = `${path}.${randomUUID().slice(0, 8)}.tmp`;
-
-            writeFileSync(part, given.endsWith("\n") || given === "" ? given : `${given}\n`);
-            renameSync(part, path);
+            writeInstructions(found.folder, given);
             web.send("changed");
 
             return { ok: true };
@@ -1764,18 +1845,10 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                 folders = (body.folders as string[]).map((each) => each.trim()).filter(Boolean);
 
-                // Folders kept from before may be gone from this machine; a new one must be here.
-                const before = new Set(found.file.folders ?? []);
-                const refused = refusal(
-                    found.file.name ?? found.id,
-                    folders.filter((each) => !before.has(each)),
-                );
+                const refused = foldersRefusal(found, folders);
 
-                if (refused !== undefined || folders.length > MAX_FOLDERS) {
-                    throw web.error(
-                        400,
-                        refused ?? `Folders are a list of up to ${MAX_FOLDERS} paths.`,
-                    );
+                if (refused !== undefined) {
+                    throw web.error(400, refused);
                 }
             }
 
@@ -1804,17 +1877,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
             updateProjectJson(found.folder, (json) => {
                 if (folders !== undefined) {
-                    json.folders = folders;
-
-                    // A checkout whose folder was taken out is no longer bound.
-                    if (
-                        typeof json.checkout === "string" &&
-                        !folders.some(
-                            (each) => resolve(found.folder, expandHome(each)) === json.checkout,
-                        )
-                    ) {
-                        delete json.checkout;
-                    }
+                    applyFolders(json, found.folder, folders);
                 }
 
                 if (repository === null) {
@@ -4061,6 +4124,111 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         },
     });
 
+    /** Project settings, as the coordinator knows them: all of them to read; on the person's ask, the instructions, goal, and folders to change. */
+    const projectSettings = defineTool({
+        name: "project_settings",
+        description:
+            "The project's settings, for its coordinator. read: all of them, and where the person changes each. " +
+            "set: change the instructions (whole text), the goal, or the folders (whole list), only when the person asks.",
+        parameters: obj({
+            action: union([literal("read"), literal("set")]),
+            instructions: opt(
+                str({
+                    description: `set: the project's instructions, whole, up to ${MAX_INSTRUCTIONS} characters`,
+                }),
+            ),
+            goal: opt(
+                str({ description: "set: what the person wants to work on here; empty clears it" }),
+            ),
+            folders: opt(
+                arr(str(), {
+                    description:
+                        "set: every folder threads may work in besides the project's own, absolute or ~/…",
+                }),
+            ),
+        }),
+        replay: "safe",
+        execute: async (args, api, context) => {
+            const found = await roleOf(api.conversationId, () => api.snapshot(Projects, context));
+
+            if (found?.role !== "coordinator") {
+                throw new Error("project_settings works in a project's coordinator.");
+            }
+
+            const { project } = found;
+            const home = project.folder;
+
+            if (args.action === "read") {
+                return reply(settingsText(project));
+            }
+
+            const requester = host.requesterOf(api.conversationId);
+
+            if (requester === undefined || host.roleOf(requester) !== "owner") {
+                throw new Error("Only the owner changes the project's settings.");
+            }
+
+            if (
+                args.instructions === undefined &&
+                args.goal === undefined &&
+                args.folders === undefined
+            ) {
+                throw new Error("set needs instructions, goal, or folders.");
+            }
+
+            if (args.instructions !== undefined && args.instructions.length > MAX_INSTRUCTIONS) {
+                throw new Error(`Project instructions are up to ${MAX_INSTRUCTIONS} characters.`);
+            }
+
+            if (args.goal !== undefined && args.goal.length > MAX_GOAL) {
+                throw new Error(
+                    `What the person wants to work on is up to ${MAX_GOAL} characters.`,
+                );
+            }
+
+            const folders = args.folders?.map((each) => each.trim()).filter(Boolean);
+
+            if (folders !== undefined) {
+                const refused = foldersRefusal(project, folders);
+
+                if (refused !== undefined) {
+                    throw new Error(refused);
+                }
+            }
+
+            if (args.instructions !== undefined) {
+                writeInstructions(home, args.instructions);
+            }
+
+            if (args.goal !== undefined || folders !== undefined) {
+                updateProjectJson(home, (json) => {
+                    if (args.goal !== undefined) {
+                        if (args.goal.trim() === "") {
+                            delete json.goal;
+                        } else {
+                            json.goal = args.goal;
+                        }
+                    }
+
+                    if (folders !== undefined) {
+                        applyFolders(json, home, folders);
+                    }
+                });
+            }
+
+            web?.send("changed");
+            const changed = [
+                ...(args.instructions === undefined ? [] : ["the instructions"]),
+                ...(args.goal === undefined ? [] : ["the goal"]),
+                ...(folders === undefined ? [] : ["the folders"]),
+            ];
+
+            return reply(
+                `Changed ${changed.join(", ")}. New threads start with ${changed.length === 1 ? "it" : "them"}; threads already running keep what they had. Tell the person in a line.`,
+            );
+        },
+    });
+
     const projectSearch = defineTool({
         name: "search_history",
         description:
@@ -4132,7 +4300,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         }),
         defineExtension({
             name: "talaria-projects",
-            tools: [thread, projectMemoryTool, projectSearch, projectRepo],
+            tools: [thread, projectMemoryTool, projectSearch, projectRepo, projectSettings],
             wraps: [...readOnly, ...withoutSections],
             sections: [
                 section("talaria-project", async ({ conversationId, read }, context) => {
