@@ -979,21 +979,20 @@ kbd {
 
 /* Side by side only where both fit: a short window that is also narrow keeps them stacked. */
 @media (max-height: 500px) and (min-width: 600px) {
-    .home-list .sessions {
+    .home-list .sessions-top {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: auto auto minmax(0, 1fr);
         column-gap: 8px;
     }
-    .home-list .sessions > * {
+    .home-list .sessions-top > * {
         grid-column: 1 / -1;
     }
-    .home-list .sessions > .search {
+    .home-list .sessions-top > .search {
         grid-column: 1;
     }
-    .home-list .sessions > .session-tabs {
+    .home-list .sessions-top > .session-tabs {
         grid-column: 2;
-        margin-top: 12px;
+        margin-top: 2px;
     }
 }
 
@@ -5046,13 +5045,17 @@ pre.diff .del {
 
 /* ─── Sessions: the sidebar's column, its places, the list, and you ───────────────────────── */
 
-/* One column: the places at the top, the list in the middle, which scrolls, and you at the foot. */
+/* One column that scrolls as a whole, as Claude's sidebar does: the places, PiP and projects, the sessions; you stay at
+   the foot. */
 .side {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
 }
 
 /* The places, as Claude's desktop app has them: an icon and a name a row, no frames. */
@@ -5139,6 +5142,11 @@ pre.diff .del {
 /* You, at the foot: your name, then devices, model providers, and Appearance. */
 .side-foot {
     flex: none;
+    /* At the foot while the column scrolls under it. */
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--panel);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -5191,19 +5199,14 @@ pre.diff .del {
 }
 
 .sessions {
-    flex: 1;
+    /* Grows to push you to the foot when the list is short; scrolls with the whole column (`.side`) when long. */
+    flex: 1 0 auto;
     /* Narrower, as the sidebar is dragged narrower, it is cut off rather than squeezed. */
     min-width: 204px;
-    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 4px 12px 6px;
     container: sessions / inline-size;
-    /* One scroll for the sidebar's middle, as Claude's desktop app has it: projects, then the sessions, no panel of
-       their own. */
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
 }
 
 /* Modules' sections at the top of the list (`pocket.sidebar`): part of the sidebar's one scroll, no frame or line. */
@@ -5258,10 +5261,27 @@ pre.diff .del {
     transform: rotate(-90deg);
 }
 
+/* "Show all" under the first few sessions, and "Show more" under the first few projects: a quiet text row. */
+.sessions-more {
+    align-self: flex-start;
+    margin: 2px 0 4px;
+    padding: 6px 8px;
+    border-radius: var(--r-tag);
+    font-size: 12.5px;
+    color: var(--muted);
+    transition: color var(--t-hover) var(--ease-out);
+}
+
+@media (hover: hover) {
+    .sessions-more:hover {
+        color: var(--text);
+    }
+}
+
 /* The head, search, and tabs stay at the top as the rows scroll under them, so a tab is always a click away. */
 .sessions-top {
     position: sticky;
-    top: -4px;
+    top: 0;
     z-index: 2;
     flex: none;
     display: flex;
@@ -6730,9 +6750,9 @@ div.group-head {
 .select-bar {
     container-type: inline-size;
     flex: none;
-    /* Stays at the sidebar's foot as its one scroll moves. */
+    /* Stays just above the sidebar's foot (you) as the column scrolls. */
     position: sticky;
-    bottom: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 62px);
     z-index: 2;
     margin-top: 6px;
     display: flex;

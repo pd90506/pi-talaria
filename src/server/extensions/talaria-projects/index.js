@@ -1286,6 +1286,8 @@ export default function setup(pocket) {
 
     /** Whether the sidebar's Projects section shows its projects ("0": folded under its head), kept per browser. */
     const PROJECTS_OPEN_KEY = "talaria-sidebar-projects-open";
+    /** How many projects the sidebar shows before "Show more". */
+    const PROJECTS_SHOWN = 5;
 
     const readProjectsOpen = () => {
         try {
@@ -1302,6 +1304,15 @@ export default function setup(pocket) {
         const current = projectOf(data, shown);
         const projects = active(data);
         const [open, setOpen] = useState(readProjectsOpen);
+        // The first few projects show; "Show more" shows the rest in the same scroll. The open one always shows.
+        const [all, setAll] = useState(false);
+        const capped = projects.length > PROJECTS_SHOWN;
+        const listed =
+            all || !capped
+                ? projects
+                : projects.filter(
+                      (project, at) => at < PROJECTS_SHOWN || project.id === current?.id,
+                  );
 
         const toggle = () => {
             try {
@@ -1356,7 +1367,7 @@ export default function setup(pocket) {
                     Make a project
                 </button>`
             }
-            ${(open ? projects : []).map(
+            ${(open ? listed : []).map(
                 (project) =>
                     html`<button
                         key=${project.id}
@@ -1387,6 +1398,18 @@ export default function setup(pocket) {
                         <${Counts} project=${project} />
                     </button>`,
             )}
+            ${
+                open &&
+                capped &&
+                html`<button
+                    type="button"
+                    class="talaria-nav-more"
+                    aria-expanded=${all}
+                    onClick=${() => setAll(!all)}
+                >
+                    ${all ? "Show less" : `Show ${projects.length - listed.length} more`}
+                </button>`
+            }
         </nav>`;
     }
 
