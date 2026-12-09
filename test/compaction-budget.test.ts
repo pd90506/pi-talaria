@@ -19,7 +19,12 @@ import { after, test } from "node:test";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
-import { compactionReader, summaryReserve } from "../src/server/compaction.ts";
+import {
+    compactionPoint,
+    compactionReader,
+    modelReserve,
+    summaryReserve,
+} from "../src/server/compaction.ts";
 import type { Client } from "../src/server/room.ts";
 import type { EmbedderMessage } from "../src/server/push.ts";
 
@@ -51,6 +56,27 @@ test("each model keeps room for its summary, within a quarter of its window and 
     assert.equal(summaryReserve(model("unknown", 0, 0)), DEFAULT_COMPACTION_POLICY.reserveTokens);
 });
 
+test("a model compacts at 80% of its window, and from a 500,000-token window on at 400,000", () => {
+    assert.equal(compactionPoint(200_000), 160_000);
+    assert.equal(compactionPoint(400_000), 320_000);
+    assert.equal(compactionPoint(500_000), 400_000);
+    assert.equal(compactionPoint(1_000_000), 400_000);
+    assert.equal(compactionPoint(2_000_000), 400_000);
+
+    // Pi Durable compacts above the window less the reserve.
+    const at = (contextWindow: number, maxTokens: number) =>
+        contextWindow - modelReserve(model("m", contextWindow, maxTokens));
+
+    assert.equal(at(200_000, 64_000), 160_000);
+    assert.equal(at(272_000, 128_000), 217_600);
+    assert.equal(at(1_000_000, 128_000), 400_000);
+    assert.equal(at(1_048_576, 65_536), 400_000);
+    assert.equal(at(750_000, 32_000), 400_000);
+    // A small window keeps the room its summary needs, and compacts a little earlier than 80%.
+    assert.equal(at(128_000, 32_768), 128_000 - 32_000);
+    assert.equal(modelReserve(model("unknown", 0, 0)), DEFAULT_COMPACTION_POLICY.reserveTokens);
+});
+
 test("a reserve the owner set in Pi's settings wins over the room for a summary", () => {
     const models = () => [model("a", 200_000, 32_768), model("b", 200_000, 32_768)];
     const none = compactionReader(SettingsManager.inMemory({}), () => {}, models)();
@@ -58,8 +84,8 @@ test("a reserve the owner set in Pi's settings wins over the room for a summary"
     // Pi's own default stands for the models Pi Pocket does not know.
     assert.equal(none.reserveTokens, 16_384);
     assert.deepEqual(none.modelOverrides, {
-        "cliproxy/a": { reserveTokens: 32_768 },
-        "cliproxy/b": { reserveTokens: 32_768 },
+        "cliproxy/a": { reserveTokens: 40_000 },
+        "cliproxy/b": { reserveTokens: 40_000 },
     });
 
     // An override with only its own keepRecentTokens still gets the room.
@@ -78,7 +104,7 @@ test("a reserve the owner set in Pi's settings wins over the room for a summary"
 
     assert.deepEqual(own.modelOverrides, {
         "cliproxy/a": { reserveTokens: 50_000, keepRecentTokens: 20_000 },
-        "cliproxy/b": { reserveTokens: 32_768, keepRecentTokens: 9_000 },
+        "cliproxy/b": { reserveTokens: 40_000, keepRecentTokens: 9_000 },
     });
 
     // A general reserve is the owner's choice for every model.

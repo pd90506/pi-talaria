@@ -1,7 +1,7 @@
 /**
  * Pi's compaction settings for Pi Durable, with each model's own thresholds: Pi's `compaction.modelOverrides`, keyed
  * by `provider/modelId`, resolved by Pi itself (its checks, project over user settings). Where Pi's settings give no
- * `reserveTokens`, each model gets room for its summary (`summaryReserve`).
+ * `reserveTokens`, each model compacts at `compactionPoint` and keeps room for its summary (`modelReserve`).
  */
 import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
@@ -40,6 +40,32 @@ export function summaryReserve(model: ReserveModel): number {
     const quarter = model.contextWindow > 0 ? Math.floor(model.contextWindow / 4) : fallback;
 
     return Math.max(fallback, Math.min(output, RESERVE_LIMIT, quarter));
+}
+
+/**
+ * The most context a model works with before it compacts. Models answer much worse past about 200,000 tokens, however
+ * large their window, so a large window is not filled: below 500,000 tokens a model compacts at 80% of its window,
+ * from 500,000 on at 400,000 (the owner's choice, 2026-12-08).
+ */
+export const COMPACTION_LIMIT = 400_000;
+
+/** Where a model compacts: 80% of its context window, and never past `COMPACTION_LIMIT`. */
+export function compactionPoint(contextWindow: number): number {
+    return Math.min(Math.floor(contextWindow * 0.8), COMPACTION_LIMIT);
+}
+
+/**
+ * The reserve a model gets when Pi's settings give none. Pi Durable compacts above `contextWindow - reserveTokens`, so
+ * this is the window less `compactionPoint`; never less than `summaryReserve`, which keeps a small window's summary
+ * from being cut off (it then compacts a little earlier than 80%). A larger reserve also lets the summary be longer,
+ * up to what the model can write at all: Pi Durable caps it at the model's `maxTokens`.
+ */
+export function modelReserve(model: ReserveModel): number {
+    const summary = summaryReserve(model);
+
+    return model.contextWindow > 0
+        ? Math.max(summary, model.contextWindow - compactionPoint(model.contextWindow))
+        : summary;
 }
 
 /** The model names that Pi's settings (user and project, merged) give compaction values of their own. */
@@ -140,19 +166,20 @@ export function compactionReader(
             }
         }
 
-        // No reserve set in Pi's settings: each model gets room for its summary. One the owner gave its own keeps it.
+        // No reserve set in Pi's settings: each model compacts at its own point, with room for its summary. One the owner
+        // gave its own keeps it.
         if (settings.getSettings().compaction?.reserveTokens === undefined) {
             for (const model of models()) {
                 const name = `${model.provider}/${model.id}`;
                 const own = modelOverrides[name];
 
                 if (own === undefined) {
-                    modelOverrides[name] = { reserveTokens: summaryReserve(model) };
+                    modelOverrides[name] = { reserveTokens: modelReserve(model) };
                 } else if (
                     settings.getSettings().compaction?.modelOverrides?.[name]?.reserveTokens ===
                     undefined
                 ) {
-                    own.reserveTokens = summaryReserve(model);
+                    own.reserveTokens = modelReserve(model);
                 }
             }
         }
