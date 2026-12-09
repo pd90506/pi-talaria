@@ -449,6 +449,24 @@
     transition: transform var(--t-in, 0.18s) ease-out;
 }
 
+.talaria-nav-more {
+    align-self: flex-start;
+    margin: 2px 0;
+    padding: 6px 8px;
+    border: none;
+    border-radius: var(--r-tag);
+    background: none;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .talaria-nav-more:hover {
+        color: var(--text);
+    }
+}
+
 .talaria-nav-head.folded .talaria-nav-fold .icon {
     transform: rotate(-90deg);
 }
