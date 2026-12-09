@@ -97,5 +97,43 @@ export default function plugins(host: PocketHost, web: ExtensionWeb) {
         return { skills: listed(), folder: shown(mine) };
     });
 
+    const zoteroApi = process.env.PI_TALARIA_ZOTERO_API ?? "https://api.zotero.org";
+
+    // A Zotero API key's own library (its userID), so the Zotero connector asks only for the key.
+    web.route("POST", "zotero-key", async (request) => {
+        const key = String((request.body as { key?: unknown } | undefined)?.key ?? "").trim();
+
+        if (!/^[A-Za-z0-9]{8,64}$/.test(key)) {
+            throw web.error(400, "Paste the Zotero API key: letters and digits.");
+        }
+
+        let response: Response;
+
+        try {
+            response = await fetch(`${zoteroApi}/keys/${key}`, {
+                headers: { "Zotero-API-Key": key, "Zotero-API-Version": "3" },
+                signal: AbortSignal.timeout(15_000),
+            });
+        } catch {
+            throw web.error(502, "Could not reach zotero.org to check the key.");
+        }
+
+        if (response.status === 403 || response.status === 404) {
+            throw web.error(400, "Zotero does not know this API key: check it on zotero.org.");
+        }
+
+        if (!response.ok) {
+            throw web.error(502, `zotero.org answered HTTP ${response.status} for the key.`);
+        }
+
+        const found = (await response.json()) as { userID?: unknown; username?: unknown };
+
+        if (typeof found.userID !== "number" && typeof found.userID !== "string") {
+            throw web.error(502, "zotero.org did not say whose key this is.");
+        }
+
+        return { id: String(found.userID), username: String(found.username ?? "") };
+    });
+
     web.client("plugins");
 }

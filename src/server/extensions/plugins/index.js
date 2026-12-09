@@ -81,19 +81,22 @@ const SUGGESTED = [
                 linkLabel: "Create a key",
             },
             {
-                env: "ZOTERO_LIBRARY_ID",
-                label: "Library ID",
-                hint: "Your userID, shown on the same page above your keys. For a group library, the number in the group's address.",
-                pattern: "^[0-9]+$",
-                bad: "Digits only.",
-            },
-            {
                 env: "ZOTERO_LIBRARY_TYPE",
                 label: "Library",
                 choices: [
                     ["user", "My library"],
                     ["group", "A group library"],
                 ],
+            },
+            {
+                env: "ZOTERO_LIBRARY_ID",
+                label: "Group ID",
+                hint: "The number in the group's address on zotero.org.",
+                pattern: "^[0-9]+$",
+                bad: "Digits only.",
+                // My library's ID is the key's own userID: Zotero tells it from the key.
+                only: ["ZOTERO_LIBRARY_TYPE", "group"],
+                fromKey: "zotero",
             },
         ],
     },
@@ -206,6 +209,11 @@ function suggestedAt(url) {
             .toLowerCase();
 
     return SUGGESTED.find((each) => bare(each.url) === bare(url));
+}
+
+/** Whether a local connector's field shows (and counts) for the values chosen so far. */
+function shownField(field, values) {
+    return !field.only || values[field.only[0]] === field.only[1];
 }
 
 /** The secret keys (key1…key4) a server's headers or env use, so they can be freed with it. */
@@ -698,7 +706,20 @@ export default function (pocket) {
         const change = {};
 
         for (const field of fields) {
-            const value = String(values[field.env] ?? "").trim();
+            let value = String(values[field.env] ?? "").trim();
+
+            if (!shownField(field, values)) {
+                if (!field.fromKey) {
+                    continue;
+                }
+
+                const secret = fields.find((each) => each.secret);
+                const found = await app(`x/plugins/${field.fromKey}-key`, {
+                    key: String(values[secret.env] ?? "").trim(),
+                });
+
+                value = String(found.id);
+            }
 
             if (field.secret) {
                 const key = free.shift();
@@ -1504,7 +1525,9 @@ export default function (pocket) {
             field.pattern &&
             values[field.env].trim() &&
             !new RegExp(field.pattern).test(values[field.env].trim());
-        const ready = fields.every((field) => values[field.env].trim() && !wrong(field));
+        const ready = fields.every(
+            (field) => !shownField(field, values) || (values[field.env].trim() && !wrong(field)),
+        );
         const set = (env, value) => setValues((now) => ({ ...now, [env]: value }));
         const runs = [preset.local.command, ...(preset.local.args ?? [])].join(" ");
 
@@ -1545,6 +1568,10 @@ export default function (pocket) {
             </p>
             ${fields.map((field) => {
                 const id = `plugins-local-${field.env}`;
+
+                if (!shownField(field, values)) {
+                    return null;
+                }
 
                 return html`<label class="small" for=${id}>${field.label}</label> ${
                         field.choices

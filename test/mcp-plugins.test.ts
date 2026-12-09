@@ -66,6 +66,15 @@ function mockServer(request: IncomingMessage, response: ServerResponse) {
             return json(200, { access_token: TOKEN, token_type: "Bearer", expires_in: 3600 });
         }
 
+        // Zotero's web API: whose key this is.
+        if (url.pathname === "/keys/goodzoterokey1") {
+            return json(200, { key: "goodzoterokey1", userID: 4242, username: "reader" });
+        }
+
+        if (url.pathname.startsWith("/keys/")) {
+            return json(403, {});
+        }
+
         if (url.pathname !== "/mcp") {
             return json(404, {});
         }
@@ -132,6 +141,7 @@ before(async () => {
     mock = createServer(mockServer);
     await new Promise<void>((resolve) => mock.listen(0, "127.0.0.1", resolve));
     mockBase = `http://127.0.0.1:${(mock.address() as { port: number }).port}`;
+    process.env.PI_TALARIA_ZOTERO_API = mockBase;
     app = await openApp(scriptedModel());
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
@@ -403,6 +413,19 @@ test("a local program: started with its env and a secret key, nothing else of th
     } finally {
         delete process.env.PI_TALARIA_TEST_LEAK;
     }
+});
+
+test("a Zotero API key tells its own library ID", async () => {
+    const found = await call("x/plugins/zotero-key", { key: "goodzoterokey1" });
+
+    assert.equal(found.status, 200);
+    assert.deepEqual(found.data, { id: "4242", username: "reader" });
+
+    const unknown = await call("x/plugins/zotero-key", { key: "unknownkey99" });
+
+    assert.equal(unknown.status, 400);
+    assert.match(unknown.data.error, /does not know this API key/);
+    assert.equal((await call("x/plugins/zotero-key", { key: "../bad" })).status, 400);
 });
 
 test("skills: the page lists them and adds one in Pi's skills folder", async () => {
