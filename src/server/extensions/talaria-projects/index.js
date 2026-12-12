@@ -1360,7 +1360,10 @@ export default function setup(pocket) {
 
     // ─── The thread the Threads panel shows, of this tab ───
 
-    /** `{ thread, helper? }`: a thread of the project, or one of its helpers under it; null for the list. */
+    /**
+     * `{ thread, helper? }` or `{ thread, subagent: { id, name } }`: a thread of the project, or one of its helpers or
+     * subagents under it; null for the list.
+     */
     let viewing = null;
     const viewers = new Set();
 
@@ -1387,7 +1390,8 @@ export default function setup(pocket) {
     /**
      * In a thread's ⋯ menu: its agent team (helpers it started, sessions of their own) and its subagents, every one,
      * running ones first, then done ones. Subagents come from the app's `GET /api/subagents` (the subagents board's
-     * list), asked again every few seconds while the menu is open. A helper opens in the panel; a subagent in full view.
+     * list), asked again every few seconds while the menu is open. Both open in the panel, under the thread, with Back to
+     * it; the head's full-view button still takes either to full view.
      */
     function TeamList({ thread, helpers, close }) {
         const [agents, setAgents] = useState(null);
@@ -1447,7 +1451,10 @@ export default function setup(pocket) {
                 at: Math.max(each.askedAt ?? 0, each.answeredAt ?? 0),
                 open: () => {
                     close();
-                    pocket.openConversation(each.conversationId);
+                    view({
+                        thread: thread.id,
+                        subagent: { id: each.conversationId, name: each.name ?? "Subagent" },
+                    });
                 },
             })),
         ].sort((a, b) => b.at - a.at);
@@ -1497,12 +1504,14 @@ export default function setup(pocket) {
      * resolves it, a button that opens it in full view, and a ⋯ menu (reopen it, its helpers; a helper has none); then
      * the thread itself, in a frame of the app (`?frame=thread`): its conversation, and a box to steer it.
      */
-    function ThreadView({ thread, helper }) {
+    function ThreadView({ thread, helper, subagent }) {
         const [menu, setMenu] = useState(false);
         const [busy, setBusy] = useState(false);
-        const shown = helper ?? thread;
+        // A helper or a subagent of the thread, shown under it: Back goes to the thread, and it has no done or ⋯.
+        const under = helper ?? (subagent && { id: subagent.id, title: subagent.name });
+        const shown = under ?? thread;
         const helpers = thread.helpers ?? [];
-        const back = () => view(helper ? { thread: thread.id } : null);
+        const back = () => view(under ? { thread: thread.id } : null);
         // Opened from its card in the coordinator's transcript, on a phone, where the panel covers the screen: back goes
         // to the coordinator, where the card was, not to the list of threads first.
         const toCard = viewing?.fromCard === true && !matchMedia(BESIDE).matches;
@@ -1517,7 +1526,7 @@ export default function setup(pocket) {
                     pocket.closePanel();
                 }
             });
-            pocket.useBack(Boolean(helper), () => view({ thread: thread.id }));
+            pocket.useBack(Boolean(under), () => view({ thread: thread.id }));
         }
 
         const archive = async (archived) => {
@@ -1543,17 +1552,17 @@ export default function setup(pocket) {
                 <button
                     type="button"
                     class="icon-button"
-                    aria-label=${helper ? `Back to ${thread.title}` : "Back to the threads"}
+                    aria-label=${under ? `Back to ${thread.title}` : "Back to the threads"}
                     title="Back"
                     onClick=${back}
                 >
                     <${Icon} name="back" size=${18} />
                 </button>
                 <span class="talaria-thread-name" title=${shown.title}>
-                    ${helper && html`<span class="muted">${thread.title} › </span>`}${shown.title}
+                    ${under && html`<span class="muted">${thread.title} › </span>`}${shown.title}
                 </span>
                 ${
-                    !helper &&
+                    !under &&
                     !thread.resolved &&
                     html`<button
                         type="button"
@@ -1579,7 +1588,7 @@ export default function setup(pocket) {
                     <${Icon} name="fit" size=${18} />
                 </button>
                 ${
-                    !helper &&
+                    !under &&
                     html`<button
                         type="button"
                         class=${`icon-button ${menu ? "on" : ""}`}
@@ -1594,10 +1603,10 @@ export default function setup(pocket) {
                 }
                 ${
                     menu &&
-                    !helper &&
+                    !under &&
                     html`<div class="talaria-menu" role="menu">
                         ${
-                            !helper &&
+                            !under &&
                             thread.resolved &&
                             html`<button
                                 type="button"
@@ -1609,7 +1618,7 @@ export default function setup(pocket) {
                             </button>`
                         }
                         ${
-                            !helper &&
+                            !under &&
                             html`<${TeamList}
                                 thread=${thread}
                                 helpers=${helpers}
@@ -1674,7 +1683,11 @@ export default function setup(pocket) {
         }
 
         if (thread !== undefined) {
-            return html`<${ThreadView} thread=${thread} helper=${helper} />`;
+            return html`<${ThreadView}
+                thread=${thread}
+                helper=${helper}
+                subagent=${viewingNow?.subagent}
+            />`;
         }
 
         // A thread opens here, in the panel. The project's summary (its memory's first line) stays out: it is PiP's,

@@ -76,7 +76,8 @@ import {
 function ParentSessionButton() {
     const parent = store.state.view.conversation?.parent;
 
-    if (!parent) {
+    // In a frame (a subagent under its thread in a project's Threads panel), the panel's head has Back to the thread.
+    if (!parent || framed) {
         return null;
     }
 
@@ -1879,7 +1880,9 @@ export function Composer() {
                 ? "Stop the run and send this now…"
                 : "Queue a message for after this run…"
           : framed
-            ? "Steer this thread…"
+            ? view.conversation?.parent
+                ? "Message this subagent…"
+                : "Steer this thread…"
             : "Ask Pi anything…";
     const inbox = view.inbox ?? [];
     const { me, users } = store.state;
