@@ -28,6 +28,7 @@ import { isIconColors, storeIconColors } from "../icon-store.ts";
 import { type ApiRequest, conversationId, type HttpOptions, json, readJson } from "./io.ts";
 import { pushRoutes } from "./push-routes.ts";
 import { ReleaseManager } from "../release-manager.ts";
+import { inPipProjects } from "../talaria-pip.ts";
 
 /** This machine's non-internal IPv4 addresses, for invite links other devices on its networks can open. */
 function lanAddresses(): string[] {
@@ -500,11 +501,17 @@ export function createApi(options: HttpOptions, auth: Auth) {
             }
 
             dirs.sort((a, b) => a.name.localeCompare(b.name));
-            // A workspace URI is not a folder the picker can open: its provider's module starts sessions there.
+            // Recent: the folders the person picked for a session of their own. A session another one started (a
+            // project's thread, a helper) and a project's coordinator, in its folder under pip's, were not picked
+            // here. A workspace URI is not a folder the picker can open: its provider's module starts sessions there.
             const local = app
                 .sessions(user)
+                .filter(
+                    (session) =>
+                        session.linkedFrom === undefined && session.linkedOrigin === undefined,
+                )
                 .map((session) => session.cwd)
-                .filter((cwd) => app.workspaceScheme(cwd) === undefined);
+                .filter((cwd) => app.workspaceScheme(cwd) === undefined && !inPipProjects(cwd));
             const recent = [...new Set(local)].slice(0, 8);
 
             return json(response, 200, {
