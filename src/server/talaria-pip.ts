@@ -79,3 +79,13 @@ export function inPipCopy(path: string): string {
         ? join(pipRoot(), rel)
         : absolute;
 }
+
+/**
+ * Whether `path` is in pip's projects folder (`<pip>/projects`): a project's own folder, where its coordinator works.
+ * The folder picker's Recent leaves these out: a project's folder is the project's, not a workspace the person picked.
+ */
+export function inPipProjects(path: string): boolean {
+    const rel = relative(join(pipRoot(), "projects"), inPipCopy(path));
+
+    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}

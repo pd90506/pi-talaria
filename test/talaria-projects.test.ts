@@ -459,6 +459,22 @@ test("the coordinator's prompt says it coordinates the project, and its thread s
     );
 });
 
+test("the folder picker's Recent lists only folders picked for a session of one's own, not projects or threads", async () => {
+    const own = join(root, "own-workspace");
+
+    mkdirSync(own, { recursive: true });
+    await app.commands.createSession(owner(app), { cwd: own });
+    const response = await fetch(`${base}/api/fs?path=${encodeURIComponent(own)}`, {
+        headers: { authorization: `Bearer ${tokens.owner!}`, "x-pocket": "1" },
+    });
+    const { recent } = (await response.json()) as { recent: string[] };
+
+    assert.ok(recent.includes(own), "a folder picked for a session of one's own");
+    // The coordinators' folders, and the folder the thread works in, which no session of one's own picked.
+    assert.ok(!recent.some((each) => each.startsWith(join(pip, "projects"))), "no project folder");
+    assert.ok(!recent.includes(work), "no thread's folder");
+});
+
 test("the person talks to a thread directly: the coordinator hears it, and lets it pass", async () => {
     const thread = firstThread();
     const reports = async () =>
