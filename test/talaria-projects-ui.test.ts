@@ -911,8 +911,60 @@ test(
                 ),
                 /Open in full view/,
             );
+
+            // The subagent opens in the panel, under its thread, not in full view; Back goes to the thread.
+            const before = await inPage<string>(`return JSON.stringify(location.pathname)`);
+            const checker = (await app.subagents()).find(
+                (each) => each.id === thread.id && each.name === "checker",
+            );
+
             await inPage(
-                `document.querySelector('.talaria-thread-head [aria-label="More"]').click(); return "null"`,
+                `[...document.querySelectorAll(".talaria-menu .talaria-agent")].find((each) => /checker/.test(each.textContent)).click(); return "null"`,
+            );
+            await until(
+                async () =>
+                    /checker/.test(
+                        await inPage<string>(
+                            `return JSON.stringify(document.querySelector(".talaria-thread-name")?.textContent ?? "")`,
+                        ),
+                    ),
+                "the checker in the panel",
+            );
+            assert.equal(await inPage<string>(`return JSON.stringify(location.pathname)`), before);
+            assert.equal(await has(".talaria-menu"), false);
+            assert.match(
+                await inPage<string>(
+                    `return JSON.stringify(document.querySelector(".talaria-thread-frame").getAttribute("src"))`,
+                ),
+                new RegExp(`^/s/${checker?.conversationId}\\?frame=thread$`),
+            );
+            assert.deepEqual(
+                await inPage<string[]>(
+                    `return JSON.stringify([...document.querySelectorAll(".talaria-thread-head .icon-button")].map((each) => each.getAttribute("aria-label")))`,
+                ),
+                [`Back to ${thread.title}`, "Open in full view"],
+            );
+            // Inside, no "Back to main session" (the head has Back), and its box says it messages the subagent.
+            await until(
+                async () =>
+                    (await inFrame<string>(
+                        `return JSON.stringify(doc?.querySelector(".composer textarea")?.placeholder ?? "")`,
+                    )) === "Message this subagent…",
+                "the subagent's message box in the frame",
+            );
+            assert.equal(
+                await inFrame<boolean>(
+                    `return JSON.stringify(doc.querySelector(".parent-session") !== null)`,
+                ),
+                false,
+            );
+            await shoot("thread-subagent");
+            await inPage(
+                `document.querySelector('.talaria-thread-head [aria-label^="Back to"]').click(); return "null"`,
+            );
+            await until(
+                async () => await has(".talaria-done"),
+                "back to the thread from the subagent",
             );
 
             // Done resolves it, and the panel goes back to the list.
