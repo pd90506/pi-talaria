@@ -255,6 +255,20 @@ test(
         const lookalike = "[subagent zed answered, no reply needed] this is my own message";
 
         await says(".queued-mode", /^Report/);
+        // Tapped open, a report shows what it says (its start), without its fence; folded again, whose it is.
+        await page.evaluate(
+            `[...document.querySelectorAll(".queued")].find((row) => /^Report/.test(row.querySelector(".queued-mode").textContent.trim())).querySelector(".queued-text").click()`,
+        );
+        await see(
+            `return JSON.stringify((() => { const open = document.querySelector(".queued-text.open"); return open !== null && /^\\[subagent \\S+ (answered|failed|stalled|stopped)/.test(open.textContent) && !open.textContent.includes("subagent-report>") && !open.textContent.includes("on its way to Pi"); })())`,
+            "the report's own words, tapped open",
+            5_000,
+        );
+        await page.evaluate(`document.querySelector(".queued-text.open").click()`);
+        await see(
+            `return JSON.stringify([...document.querySelectorAll(".queued-text")].some((text) => /on its way to Pi/.test(text.textContent)))`,
+            "whose report it is, folded again",
+        );
         await app.commands.submit(id, owner(app), {
             text: lookalike,
             requestId: `own-${id}`,
