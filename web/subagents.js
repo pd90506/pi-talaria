@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { nowDoing } from "./agent-now.js";
 import { useOnScreen } from "./on-screen.js";
 import { fromServer } from "./seen.js";
+import { framed, openSubagentAround } from "./frame.js";
 import { api, attempt, canSteer, navigate, openSheet, store } from "./store.js";
 import { html, Icon, shortModelName, Spinner, timeAgo } from "./ui.js";
 
@@ -60,12 +61,19 @@ export function seeFailure(agent) {
 /** Open a subagent's conversation, from this session's subagents or the board; a failure it had is seen there. */
 export function openSubagent(id) {
     const { boardAgents, view } = store.state;
-
-    seeFailure(
-        [...(view.subagents ?? []), ...(boardAgents ?? [])].find(
-            (agent) => agent.conversationId === id,
-        ),
+    const agent = [...(view.subagents ?? []), ...(boardAgents ?? [])].find(
+        (each) => each.conversationId === id,
     );
+
+    seeFailure(agent);
+
+    // A thread in a project's Threads panel: the panel opens it under the thread, with Back to it.
+    if (framed) {
+        openSubagentAround(id, agent?.name);
+
+        return;
+    }
+
     navigate(id);
 }
 

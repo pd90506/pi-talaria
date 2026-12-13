@@ -967,6 +967,32 @@ test(
                 "back to the thread from the subagent",
             );
 
+            // In the thread's own conversation, its subagent's Open → opens it here too, not in full view.
+            await until(
+                async () =>
+                    await inFrame<boolean>(
+                        `return JSON.stringify(doc?.querySelector(".step-open, .report-head .link") != null)`,
+                    ),
+                "the subagent's Open in the thread",
+            );
+            await inFrame(
+                `doc.querySelector(".step-open, .report-head .link").click(); return "null"`,
+            );
+            await until(
+                async () =>
+                    /checker/.test(
+                        await inPage<string>(
+                            `return JSON.stringify(document.querySelector(".talaria-thread-name")?.textContent ?? "")`,
+                        ),
+                    ),
+                "the checker in the panel from the thread's Open",
+            );
+            assert.equal(await inPage<string>(`return JSON.stringify(location.pathname)`), before);
+            await inPage(
+                `document.querySelector('.talaria-thread-head [aria-label^="Back to"]').click(); return "null"`,
+            );
+            await until(async () => await has(".talaria-done"), "back to the thread again");
+
             // Done resolves it, and the panel goes back to the list.
             await inPage(`document.querySelector(".talaria-done").click(); return "null"`);
             await until(
