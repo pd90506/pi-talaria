@@ -542,8 +542,11 @@ function queuedMode(item) {
 /** Who sent a message, as the server writes it at the start when several people use Pi (`FROM_PREFIX`). */
 const FROM = /^\[from: [^\]\n]{1,60}\] /;
 
-/** What a waiting message says (its row names who sent it); subagents' reports say whose, as their text is long. */
-function queuedText(item) {
+/**
+ * What a waiting message says (its row names who sent it); subagents' reports say whose, as their text is long. Tapped
+ * open, reports show what the queue holds of them (their start), without the fence around each.
+ */
+function queuedText(item, open = false) {
     // An input an extension presents: its label and summary, as the transcript shows it, never its body.
     if (typeof item.label === "string" && item.label !== "") {
         return html`<span class="presented-label">${item.label}</span>${
@@ -557,6 +560,10 @@ function queuedText(item) {
 
     if (!names) {
         return (item.text ?? "").replace(FROM, "");
+    }
+
+    if (open && typeof item.text === "string" && item.text !== "") {
+        return item.text.replace(/[ \t]*<\/?subagent-report>\s*/g, "\n").trim();
     }
 
     return `from ${names.join(", ")}, on ${names.length === 1 ? "its" : "their"} way to Pi`;
@@ -1923,7 +1930,7 @@ export function Composer() {
                                 aria-expanded=${reading === item.id}
                                 onClick=${() => setReading(reading === item.id ? null : item.id)}
                             >
-                                ${queuedText(item)}
+                                ${queuedText(item, reading === item.id)}
                             </button>
                             ${
                                 canSteer() &&
