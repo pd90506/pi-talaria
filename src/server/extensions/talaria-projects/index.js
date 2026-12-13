@@ -1375,6 +1375,22 @@ export default function setup(pocket) {
         }
     };
 
+    // A thread's frame in the panel asked for one of its subagents (its subagents bar, a report's Open, a step's Open):
+    // open it here, under the thread, as its ⋯ menu does, not in full view. The app goes there when nobody takes it.
+    addEventListener("pocket-frame-subagent", (event) => {
+        const { id, name, source } = event.detail ?? {};
+        const frame = [...document.querySelectorAll(".talaria-thread-frame")].find(
+            (each) => each.contentWindow === source,
+        );
+
+        if (viewing?.thread === undefined || frame === undefined || typeof id !== "number") {
+            return;
+        }
+
+        event.preventDefault();
+        view({ thread: viewing.thread, subagent: { id, name: name ?? "Subagent" } });
+    });
+
     function useViewing() {
         const [now, setNow] = useState(viewing);
 
