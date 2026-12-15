@@ -78,6 +78,20 @@ export interface LinkedActivity {
 }
 
 /**
+ * A part of a message to a linked session: plain text, which Pi Pocket defangs, or `{ markup }` that the calling module
+ * made itself.
+ */
+export type LinkedMessagePart = string | { readonly markup: string };
+
+/**
+ * A message to a linked session: plain text, or parts of plain text and markup the calling module made itself (for
+ * example, paired tags around the person's words). Pi Pocket defangs each run of plain text, so a closing tag in it
+ * cannot close a tag of the markup; the markup is kept as it is. Only an extension's own call uses parts: a person's
+ * page and a message from a model are plain text.
+ */
+export type LinkedMessage = string | readonly LinkedMessagePart[];
+
+/**
  * Sessions that a session starts and messages (`linked-sessions.ts`). Each acts as the person Pi works for in `source`,
  * with their checks; a call made again with the same `key` acts once, and returns what the first did.
  */
@@ -90,7 +104,7 @@ export interface LinkedSessionsApi {
         source: ConversationId,
         request: {
             title?: string;
-            message: string;
+            message: LinkedMessage;
             model?: string;
             thinking?: string;
             cwd?: string;
@@ -119,7 +133,7 @@ export interface LinkedSessionsApi {
      */
     send(
         source: ConversationId,
-        request: { to: string; message: string; steer?: boolean },
+        request: { to: string; message: LinkedMessage; steer?: boolean },
         key: string,
     ): Promise<{ answers?: boolean }>;
     /**

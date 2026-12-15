@@ -21,6 +21,7 @@ import type { User } from "./config.ts";
 import type {
     HumanLinkedSessions,
     LinkedActivity,
+    LinkedMessage,
     LinkedSession,
     LinkedSessionsApi,
 } from "./host.ts";
@@ -129,6 +130,44 @@ function tooLong(message: string): void {
             `A message to a linked session is at most ${String(MAX_MESSAGE)} characters.`,
         );
     }
+}
+
+/** A message's text as written, markup included: to check it and name a session from it. */
+function flatMessage(message: LinkedMessage): string {
+    return typeof message === "string"
+        ? message
+        : message.map((part) => (typeof part === "string" ? part : part.markup)).join("");
+}
+
+/** A message made safe between tags: every run of plain text is defanged, and markup the caller built stays. */
+function fencedMessage(message: LinkedMessage): string {
+    if (typeof message === "string") {
+        return defang(message);
+    }
+
+    let out = "";
+    let text = "";
+
+    const flush = () => {
+        if (text !== "") {
+            out += defang(text);
+            text = "";
+        }
+    };
+
+    for (const part of message) {
+        if (typeof part === "string") {
+            text += part;
+            continue;
+        }
+
+        flush();
+        out += part.markup;
+    }
+
+    flush();
+
+    return out;
 }
 
 type CallOutcome =
@@ -1281,7 +1320,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         source: ConversationId,
         request: {
             title?: string;
-            message: string;
+            message: LinkedMessage;
             model?: string;
             thinking?: string;
             cwd?: string;
@@ -1298,7 +1337,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         source: ConversationId,
         request: {
             title?: string;
-            message: string;
+            message: LinkedMessage;
             model?: string;
             thinking?: string;
             cwd?: string;
@@ -1313,15 +1352,17 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         actor?.current();
 
-        if (!request.message.trim()) {
+        const message = flatMessage(request.message);
+
+        if (!message.trim()) {
             throw new HttpError(400, "A linked session needs a first message.");
         }
 
-        tooLong(request.message);
+        tooLong(message);
 
         // One line, without invisible or direction characters, before it is stored and shown.
         const title =
-            (request.title ?? request.message.split("\n")[0]!)
+            (request.title ?? message.split("\n")[0]!)
                 .replace(/\s+/g, " ")
                 .replace(INVISIBLE, "")
                 .trim()
@@ -1694,19 +1735,20 @@ export class LinkedSessions implements LinkedSessionsApi {
      */
     async send(
         source: ConversationId,
-        request: { to: string; message: string; steer?: boolean },
+        request: { to: string; message: LinkedMessage; steer?: boolean },
         key: string,
     ): Promise<{ answers: boolean }> {
         const app = this.#app;
         const peers =
             (await app.harness.snapshot(LinkedSessionPeersDoc, source, context))?.peers ?? {};
         const target = Object.hasOwn(peers, request.to) ? peers[request.to] : undefined;
+        const message = flatMessage(request.message);
 
-        if (!request.message.trim()) {
+        if (!message.trim()) {
             throw new HttpError(400, "A message cannot be empty.");
         }
 
-        tooLong(request.message);
+        tooLong(message);
 
         if (target === undefined || target === Number(source)) {
             throw new HttpError(404, "No linked session has that address here.");
@@ -2172,7 +2214,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         source: ConversationId,
         target: ConversationId,
         user: User,
-        message: string,
+        message: LinkedMessage,
         steer: boolean,
         token: string,
         record?: () => Promise<void>,
@@ -2235,10 +2277,11 @@ export class LinkedSessions implements LinkedSessionsApi {
                   : ended === "failed"
                     ? `Linked session ${replyTo} failed: its run gave up, and the message it was working on was not answered. Below is why. Do not start it again on another model: tell the person, or send it the work again once the cause is fixed.`
                     : `Linked session ${replyTo} was stopped before it answered. Send it the work again if it is still needed.`;
+        const fenced = fencedMessage(message);
         const text =
             heard === undefined
-                ? `${preface}\n<linked-session-message>\n${defang(message)}\n</linked-session-message>`
-                : `${heardPreface(replyTo, heard.kind, heard.author)}\n<thread-activity kind="${heard.kind}">\n${defang(message)}\n</thread-activity>`;
+                ? `${preface}\n<linked-session-message>\n${fenced}\n</linked-session-message>`
+                : `${heardPreface(replyTo, heard.kind, heard.author)}\n<thread-activity kind="${heard.kind}">\n${fenced}\n</thread-activity>`;
 
         let closeAdmission = () => {};
 

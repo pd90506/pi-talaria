@@ -1098,6 +1098,24 @@ export interface InboxApi {
 }
 
 /**
+ * A part of a message to a linked session: plain text, which Pi Pocket defangs, or `{ markup }` that the calling module
+ * made itself.
+ * @since 0.31.0
+ * @experimental
+ */
+export type LinkedMessagePart = string | { readonly markup: string };
+
+/**
+ * A message to a linked session: plain text, or parts of plain text and markup the calling module made itself (for
+ * example, paired tags around the person's words). Pi Pocket defangs each run of plain text, so a closing tag in it
+ * cannot close a tag of the markup; the markup is kept as it is. Only an extension's own call uses parts: a person's
+ * page and a message from a model are plain text.
+ * @since 0.31.0
+ * @experimental
+ */
+export type LinkedMessage = string | readonly LinkedMessagePart[];
+
+/**
  * Sessions that a session starts and sends messages to. Each call acts as the person that Pi works for in `source`,
  * with that person's checks. A call again with the same `key` acts once, and returns what the first call returned.
  * @since 0.14.0
@@ -1118,7 +1136,7 @@ export interface LinkedSessions {
         source: ConversationId,
         request: {
             title?: string;
-            message: string;
+            message: LinkedMessage;
             model?: string;
             thinking?: string;
             cwd?: string;
@@ -1135,7 +1153,7 @@ export interface LinkedSessions {
      */
     send(
         source: ConversationId,
-        request: { to: string; message: string; steer?: boolean },
+        request: { to: string; message: LinkedMessage; steer?: boolean },
         key: string,
     ): Promise<{ answers?: boolean }>;
     /**
