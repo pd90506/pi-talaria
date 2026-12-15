@@ -485,3 +485,12 @@ Upstream pi-pocket is a reference, not a branch to merge: the fork changed and r
 - **Kind:** Core, C1, for the hook and `BackgroundTasks.read` (every tool's result passes core's hook, as hidden values do); Extension, C6, for the browser, background, codemode, prompt, and subagent changes. No stored data changes (`tool-results/` is new; an older release ignores it).
 - **Sync:** `app.ts` (`pocket-core`'s `afterTool`), `background.ts` (`read`).
 - **Upstream:** yes: upstream has the same silent cut.
+
+### Linked messages keep a module's tags paired (this PR)
+
+- **What:** a message to a linked session can be a string or parts: plain text, which core defangs, and `{ markup }` that the calling module built itself, which core keeps. Projects builds `<project-message …>…</project-message>` and `<cited author="user">…</cited>` as markup, with the coordinator's text and the person's words as plain text. Before this, `defang` ran over the whole message, so the app's own closing tags became `‹/project-message>` and `‹/cited>` while their opening tags stayed: the model got unbalanced tags, and the transcript showed the broken closing tags. Only untrusted text is defanged now; closing tags in it still cannot close the app's tags.
+- **Why:** the person saw `‹/project-message>` and `‹/cited>` in another project's thread message and asked whether the tags were broken (2026-12-15). Model text and the person's words with `</project-message>` or `</cited>` are still escaped.
+- **Files:** `src/server/host.ts`, `src/server/linked-sessions.ts`, `types/pocket.d.ts`, `docs/extensions/reference/host.md`, `docs/extensions/reference/api-versions.md`, `docs/extensions/linked-sessions.md`, `docs/extensions/host.md`, `docs/architecture.md`, `docs-site/src/reference-check.mjs`, test `linked-sessions.test.ts` (core commit); `src/server/extensions/talaria-projects.ts`, `docs/features.md`, test `talaria-projects.test.ts` (extension commit).
+- **Kind:** Core, C4 (fence protection) and C7 (a small extension point on linked sessions), with Projects as its user (C15), in the core commit; Extension, C6, in the extension commit. No stored data change.
+- **Sync:** `linked-sessions.ts` (`#deliver`, `start`, `send`), `host.ts` (`LinkedSessionsApi`).
+- **Upstream:** maybe for the message parts (general; no fork names).

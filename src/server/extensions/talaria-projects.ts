@@ -26,6 +26,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type {
     ConversationWebRequest,
     ExtensionWeb,
+    LinkedMessagePart,
     PocketHost,
     UsageTotals,
     WebHandler,
@@ -660,7 +661,7 @@ export async function scopeCoordinator(tx: Tx, coordinator: ConversationId): Pro
 /** Text from a model made safe to sit inside the project's tags: it cannot open or close one of them. */
 function untagged(text: string): string {
     return text.replace(
-        /<(?=\s*\/?\s*(?:cited|project-message|pip-handoff|pip-summary)\b)/giu,
+        /<(?=\s*\/?\s*(?:cited|project-message|pip-handoff|pip-summary|linked-session-message|thread-activity)\b)/giu,
         "‹",
     );
 }
@@ -670,19 +671,27 @@ function attribute(value: string): string {
     return value.replace(/[<>"\r\n]+/g, " ").trim();
 }
 
-/** A message between agents of a project: who sent it, then its text, then the person's own words it carries. */
+/**
+ * A message between agents of a project: who sent it, then its text, then the person's own words it carries. The
+ * project's tags are markup a linked session keeps; the text and the person's words are plain text it defangs.
+ */
 function envelope(
     from: "coordinator" | "thread",
     project: string,
     text: string,
-    cited: string,
-): string {
-    return [
-        `<project-message from="${from}" project="${attribute(project)}">`,
+    cited: readonly LinkedMessagePart[],
+): LinkedMessagePart[] {
+    const parts: LinkedMessagePart[] = [
+        { markup: `<project-message from="${from}" project="${attribute(project)}">\n` },
         untagged(text.trim()),
-        "</project-message>",
-        ...(cited === "" ? [] : [cited]),
-    ].join("\n");
+        { markup: "\n</project-message>" },
+    ];
+
+    if (cited.length > 0) {
+        parts.push({ markup: "\n" }, ...cited);
+    }
+
+    return parts;
 }
 
 /** The rules a coordinator gets in its system prompt. */
@@ -879,18 +888,19 @@ function threadBrief(
     name: string,
     folder: string,
     task: string,
-    cited: string,
+    cited: readonly LinkedMessagePart[],
     isolated: boolean,
-): string {
-    return [
+): LinkedMessagePart[] {
+    const lines = [
         `Task for a new thread of the project ${JSON.stringify(name)}, in ${JSON.stringify(folder)}, from its coordinator:`,
         ...(isolated
             ? [
                   "When that folder is in a git repository, you work in a worktree of it of your own, on a branch of your own (your working directory): change and commit there, push that branch, and open its pull request from it. Do not change the folder above, which other threads share.",
               ]
             : []),
-        envelope("coordinator", name, task, cited),
-    ].join("\n");
+    ];
+
+    return [`${lines.join("\n")}\n`, ...envelope("coordinator", name, task, cited)];
 }
 
 /** Why a project's name or folders are refused; undefined when they are fine. */
@@ -2367,12 +2377,12 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         quotes: readonly string[] | undefined,
         also: () => Promise<SessionMessage[]> = async () => [],
         latest = 0,
-    ): Promise<string> {
+    ): Promise<LinkedMessagePart[]> {
         const given = (quotes ?? []).map((each) => each.trim()).filter(Boolean);
         const newest = Math.max(0, Math.min(MAX_LATEST, Math.floor(latest)));
 
         if (given.length === 0 && newest === 0) {
-            return "";
+            return [];
         }
 
         if (typeof host.messagesOf !== "function") {
@@ -2402,11 +2412,15 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
         // Chinese often adds a space before a Latin word, or turns a full-width comma half-width.
         const flat = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "");
 
-        const entry = (source: SessionMessage, words: string) => {
+        const entry = (source: SessionMessage, words: string): LinkedMessagePart[] => {
             const name = source.from === undefined ? "" : ` name="${attribute(source.from)}"`;
             const at = source.at === undefined ? "" : ` at="${new Date(source.at).toISOString()}"`;
 
-            return `<cited author="user"${name}${at}>\n${untagged(words)}\n</cited>`;
+            return [
+                { markup: `<cited author="user"${name}${at}>\n` },
+                untagged(words),
+                { markup: "\n</cited>" },
+            ];
         };
 
         // The person's newest messages, whole and as they typed them (attachments' paths too), oldest first.
@@ -2416,7 +2430,7 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
             .reverse()
             .map((each) => entry(each, each.text.trim()));
 
-        return [
+        const entries = [
             ...whole,
             ...given.map((quote) => {
                 const source = typed.find((each) => flat(each.text).includes(flat(quote)));
@@ -2429,7 +2443,11 @@ export default function createTalariaProjects(host: PocketHost, web?: ExtensionW
 
                 return entry(source, quote);
             }),
-        ].join("\n");
+        ];
+
+        return entries.flatMap((parts, index) =>
+            index === 0 ? parts : [{ markup: "\n" } as LinkedMessagePart, ...parts],
+        );
     }
 
     /**
