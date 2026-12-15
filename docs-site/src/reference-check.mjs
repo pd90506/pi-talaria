@@ -41,6 +41,8 @@ export const PAGES = {
         "PublicFetchInit",
         "LinkedSessions",
         "LinkedSession",
+        "LinkedMessage",
+        "LinkedMessagePart",
         "Sessions",
         "InboxApi",
         "AskRequest",

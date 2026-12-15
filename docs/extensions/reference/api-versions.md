@@ -113,3 +113,4 @@ Each member in the reference has its own Since line. These parts came together:
 | `pocket.sidebar`: a section at the top of the session list (experimental)                                                                                         | 0.31.0 |
 | `pocket.pip.open`: open PiP where Appearance says (experimental)                                                                                                  | 0.31.0 |
 | Linked sessions in transcripts: `pocket.sessionStatus`, `session` in `pocket.toolCall` (experimental)                                                             | 0.31.0 |
+| Message parts in `host.linkedSessions.start` and `send`: `LinkedMessage` and `LinkedMessagePart` (experimental)                                                   | 0.31.0 |

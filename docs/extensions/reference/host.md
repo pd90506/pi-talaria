@@ -574,6 +574,26 @@ It throws an error with a `status`: 400 for a delivery that cannot be right, 410
 
 ## Linked sessions
 
+### `LinkedMessagePart`
+
+```ts
+type LinkedMessagePart = string | { readonly markup: string };
+```
+
+Since 0.31.0 · Experimental
+
+A part of a message to a linked session: plain text, which Pi Pocket defangs, or `{ markup }` that the calling module made itself.
+
+### `LinkedMessage`
+
+```ts
+type LinkedMessage = string | readonly LinkedMessagePart[];
+```
+
+Since 0.31.0 · Experimental
+
+A message to a linked session: plain text, or parts of plain text and markup the calling module made itself (for example, paired tags around the person's words). Pi Pocket defangs each run of plain text, so a closing tag in it cannot close a tag of the markup; the markup is kept as it is. Only an extension's own call uses parts: a person's page and a message from a model are plain text.
+
 ### `linkedSessions`
 
 ```ts
@@ -593,7 +613,7 @@ start(
     source: ConversationId,
     request: {
         title?: string;
-        message: string;
+        message: LinkedMessage;
         model?: string;
         thinking?: string;
         cwd?: string;
@@ -613,6 +633,7 @@ Makes a session linked to `source` and sends it `message` as its first message. 
 - `model` is `provider/modelId`. While the owner's list of models for subagents is empty, it must be the model of `source`. Once the list has models, it must be one of them. Without it, the session uses the model of `source` when the list is empty or has it. Otherwise `start` is refused with an error that names the allowed models.
 - `thinking` can be any level, also one above the level of `source`. Without it, the session uses the level of `source`. Pi Pocket lowers it to the highest level that the model has, or uses the lowest level of the model when it has none that low.
 - When Pi cannot use the model now, `start` makes nothing and throws an error.
+- `message` is plain text or [`LinkedMessage`](#linkedmessage) parts: plain text is defanged, and markup the module built itself stays paired (since 0.31.0).
 - `thread: true` starts a project thread. Unlike other linked sessions, a thread may start linked sessions of its own, its helpers, and a helper may not. Its helpers' spend counts against its spend limit. Only a `source` that is not linked can start a thread; from a linked `source`, `thread` is ignored. The human-bound `linkedSessions.start` of a route has no `thread`.
 - `ownerModel: true` (experimental), with `thread` and `model`, says that the owner chose `model` for the thread (a project's settings): the owner's list of models for subagents does not limit it. Its sign-in must still work.
 
@@ -621,7 +642,7 @@ Makes a session linked to `source` and sends it `message` as its first message. 
 ```ts
 send(
     source: ConversationId,
-    request: { to: string; message: string; steer?: boolean },
+    request: { to: string; message: LinkedMessage; steer?: boolean },
     key: string,
 ): Promise<{ answers?: boolean }>;
 ```
@@ -630,7 +651,7 @@ Since 0.14.0 · Experimental
 
 Sends `message` to the linked session at the address `to`. The session gets it at its next pause (since 0.28.0; before, only with `steer: true`). With `steer: false`, it waits for the session's run to end. `send` returns when the session takes the message, not when it answers, with `{ answers }` (since 0.28.0): whether the session's final answer comes back to the source by itself, which it does only when the source started it. An older Pi Pocket does not return it.
 
-The session that gets the message reads it between tags. Words before it say that the agent of another session wrote it, and that it is a request, not a person's order. They also give the address to write to, and say that its final answer goes back by itself when its run ends ([linked-sessions.md](../linked-sessions.md#a-sessions-final-answer-comes-back-by-itself)).
+The session that gets the message reads it between tags. Words before it say that the agent of another session wrote it, and that it is a request, not a person's order. They also give the address to write to, and say that its final answer goes back by itself when its run ends ([linked-sessions.md](../linked-sessions.md#a-sessions-final-answer-comes-back-by-itself)). `message` is plain text or [`LinkedMessage`](#linkedmessage) parts (since 0.31.0): plain text is defanged, and markup the module built itself stays as it is.
 
 #### `linkedSessions.stop`
 
