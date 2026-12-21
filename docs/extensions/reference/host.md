@@ -582,7 +582,7 @@ type LinkedMessagePart = string | { readonly markup: string };
 
 Since 0.31.0 · Experimental
 
-A part of a message to a linked session: plain text, which Pi Pocket defangs, or `{ markup }` that the calling module made itself.
+A part of a message to a linked session: plain text, which Pi Pocket defangs, or `{ markup }` that the calling module made itself. A part that is neither a string nor an object with a string `markup` is a programmer error: `host.linkedSessions.start` and `send` throw a `TypeError` for it, as they would for any other call built wrong.
 
 ### `LinkedMessage`
 
@@ -592,7 +592,7 @@ type LinkedMessage = string | readonly LinkedMessagePart[];
 
 Since 0.31.0 · Experimental
 
-A message to a linked session: plain text, or parts of plain text and markup the calling module made itself (for example, paired tags around the person's words). Pi Pocket defangs each run of plain text, so a closing tag in it cannot close a tag of the markup; the markup is kept as it is. Only an extension's own call uses parts: a person's page and a message from a model are plain text.
+A message to a linked session: plain text, or parts of plain text and markup the calling module made itself (for example, paired tags around the person's words). Pi Pocket defangs each run of plain text, so a closing tag in it cannot close a tag of the markup; the markup is kept as it is. Only an extension's own call uses parts: a person's page and a message from a model are plain text. The request-bound `request.linkedSessions.start` of a route ([linked-sessions.md](../linked-sessions.md#starts-from-a-human-page)) never accepts parts: its `message` must be a string, checked at run time, since such a route's body is untrusted JSON that the type system does not check; a non-string `message` there is a 400, not a `TypeError`.
 
 ### `linkedSessions`
 
