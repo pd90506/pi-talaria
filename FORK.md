@@ -486,11 +486,20 @@ Upstream pi-pocket is a reference, not a branch to merge: the fork changed and r
 - **Sync:** `app.ts` (`pocket-core`'s `afterTool`), `background.ts` (`read`).
 - **Upstream:** yes: upstream has the same silent cut.
 
-### Linked messages keep a module's tags paired (this PR)
+### Linked messages keep a module's tags paired (#104)
 
 - **What:** a message to a linked session can be a string or parts: plain text, which core defangs, and `{ markup }` that the calling module built itself, which core keeps. Projects builds `<project-message …>…</project-message>` and `<cited author="user">…</cited>` as markup, with the coordinator's text and the person's words as plain text. Before this, `defang` ran over the whole message, so the app's own closing tags became `‹/project-message>` and `‹/cited>` while their opening tags stayed: the model got unbalanced tags, and the transcript showed the broken closing tags. Only untrusted text is defanged now; closing tags in it still cannot close the app's tags.
 - **Why:** the person saw `‹/project-message>` and `‹/cited>` in another project's thread message and asked whether the tags were broken (2026-12-15). Model text and the person's words with `</project-message>` or `</cited>` are still escaped.
-- **Files:** `src/server/host.ts`, `src/server/linked-sessions.ts`, `types/pocket.d.ts`, `docs/extensions/reference/host.md`, `docs/extensions/reference/api-versions.md`, `docs/extensions/linked-sessions.md`, `docs/extensions/host.md`, `docs/architecture.md`, `docs-site/src/reference-check.mjs`, test `linked-sessions.test.ts` (core commit); `src/server/extensions/talaria-projects.ts`, `docs/features.md`, test `talaria-projects.test.ts` (extension commit).
+- **Files:** `src/server/host.ts`, `src/server/linked-sessions.ts`, `types/pocket.d.ts`, `docs/extensions/reference/host.md`, `docs/extensions/reference/api-versions.md`, `docs/extensions/linked-sessions.md`, `docs/extensions/host.md`, `docs/architecture.md`, `docs-site/src/reference-check.mjs`, test `linked-sessions.test.ts` (core commit, `b627880e`); `src/server/extensions/talaria-projects.ts`, `docs/features.md`, test `talaria-projects.test.ts` (extension commit, `61ff052e`).
 - **Kind:** Core, C4 (fence protection) and C7 (a small extension point on linked sessions), with Projects as its user (C15), in the core commit; Extension, C6, in the extension commit. No stored data change.
 - **Sync:** `linked-sessions.ts` (`#deliver`, `start`, `send`), `host.ts` (`LinkedSessionsApi`).
 - **Upstream:** maybe for the message parts (general; no fork names).
+
+#### Hardening follow-up: a route's message must be plain text, and a malformed part is a clear error (#106)
+
+- **What:** `forRequest(source, actor).start` (the request-bound `request.linkedSessions.start` a route gets) now rejects a `message` that is not a string with a 400, before `#start` runs: that entry point forwards whatever a browser route's JSON body gave it, which `LinkedMessage`'s compile-time type does not check at run time, so an untrusted body naming its own `{ markup }` part could have reached `#deliver` and skipped `defang`. Separately, `fencedMessage` and `flatMessage` now check each part of an array `LinkedMessage` is a string or an object with a string `markup` (`partMarkup`); a part built wrong (for example `{ markup: undefined }`, which inserted the word `undefined`) throws a clear `TypeError` instead.
+- **Why:** PR #104's review found that message parts, added so a module's own markup stays paired, had no runtime guard against a route forwarding an untrusted body as parts, and no check that a part's `markup` is a string.
+- **Files:** `src/server/linked-sessions.ts`; test `linked-sessions.test.ts`; `docs/extensions/linked-sessions.md`, `docs/extensions/reference/host.md`.
+- **Kind:** Core, C4 (protects against an attack: an untrusted body skipping the fence). No stored data change, no `DATA_VERSION` change.
+- **Sync:** `linked-sessions.ts` (`forRequest`, `fencedMessage`, `flatMessage`).
+- **Upstream:** maybe for the message parts, as #104 was.

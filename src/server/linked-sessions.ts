@@ -132,11 +132,39 @@ function tooLong(message: string): void {
     }
 }
 
+/**
+ * Refuse a message that is not plain text: the request-bound (human) entry points of `forRequest` forward whatever a
+ * browser route handed them, which the public `LinkedMessage` type does not check at run time. Message parts
+ * (`{ markup }`) are for an extension's own, TS-checked call only (`host.linkedSessions`), never for a route that
+ * carries an untrusted JSON body: without this, such a body could skip `defang` by naming its own `markup`.
+ */
+function requirePlainMessage(message: unknown): asserts message is string {
+    if (typeof message !== "string") {
+        throw new HttpError(400, "A message here must be plain text.");
+    }
+}
+
 /** A message's text as written, markup included: to check it and name a session from it. */
 function flatMessage(message: LinkedMessage): string {
     return typeof message === "string"
         ? message
-        : message.map((part) => (typeof part === "string" ? part : part.markup)).join("");
+        : message.map((part) => (typeof part === "string" ? part : partMarkup(part))).join("");
+}
+
+/** The markup of a part made of `{ markup }`: a programmer error (not user input) when it is not a string. */
+function partMarkup(part: unknown): string {
+    if (
+        typeof part !== "object" ||
+        part === null ||
+        !("markup" in part) ||
+        typeof (part as { markup: unknown }).markup !== "string"
+    ) {
+        throw new TypeError(
+            "A linked message part must be a string, or an object with a string `markup`.",
+        );
+    }
+
+    return (part as { markup: string }).markup;
 }
 
 /** A message made safe between tags: every run of plain text is defanged, and markup the caller built stays. */
@@ -162,7 +190,7 @@ function fencedMessage(message: LinkedMessage): string {
         }
 
         flush();
-        out += part.markup;
+        out += partMarkup(part);
     }
 
     flush();
@@ -452,7 +480,11 @@ export class LinkedSessions implements LinkedSessionsApi {
     /** A request-bound human capability, never exposed as an arbitrary-actor method on host. */
     forRequest(source: ConversationId, actor: RequestActor): HumanLinkedSessions {
         return {
-            start: (request, key) => this.#start(source, request, key, actor),
+            start: async (request, key) => {
+                requirePlainMessage(request.message);
+
+                return this.#start(source, request, key, actor);
+            },
             list: async () => {
                 const peers = this.#family(source, actor.current()).filter(
                     (each) => each.id !== Number(source),

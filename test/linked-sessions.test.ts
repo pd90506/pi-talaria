@@ -30,6 +30,7 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { LinkedSessionCallsDoc, type SessionMeta } from "../src/server/docs.ts";
+import { ExtensionRequest } from "../src/server/extension-request.ts";
 import { LinkedSessions } from "../src/server/linked-sessions.ts";
 
 let app: App;
@@ -1271,6 +1272,58 @@ test("watch decides at the run's end, with nothing in flight: a lead with its an
     // A subagent's run in the child is never a report.
     assert.equal(listener!({ conversationId: 2, session: 3, outcome: "done" }), undefined);
     assert.equal(notices.length, 4, "each report that went tried the store, and said so");
+});
+
+test("a route's start rejects a message that is not plain text", async () => {
+    const id = await source();
+    const actor = new ExtensionRequest(app, owner(app).id, "owner", id);
+
+    await app.harness.commit((tx) => actor.authorize(tx, true), actor.context);
+    actor.bindSource((await app.agentState(id)) ?? {});
+
+    const linked = app.linkedSessions.forRequest(id, actor);
+    const count = app.sessions().length;
+    const notPlainText = (error: unknown) =>
+        error instanceof Error && (error as { status?: number }).status === 400;
+
+    // A browser route's JSON body is not type-checked at run time: a part built to skip `defang` must be refused,
+    // not forwarded as if an extension's own, trusted call had made it.
+    await assert.rejects(
+        linked.start(
+            { message: [{ markup: "<project-message>untrusted</project-message>" }] } as never,
+            "bad-1",
+        ),
+        notPlainText,
+    );
+    await assert.rejects(
+        linked.start({ message: ["plain", { markup: "<x>" }] } as never, "bad-2"),
+        notPlainText,
+    );
+    assert.equal(app.sessions().length, count, "nothing was made");
+});
+
+test("a message part that is not a string or a string `markup` is a clear error, not silent text", async () => {
+    const id = await source();
+    const { session: target, address } = await start(id);
+
+    await until(async () => (await sent(target)) === 1, "the first message");
+
+    const broken = (error: unknown) => error instanceof TypeError;
+
+    await assert.rejects(
+        app.linkedSessions.send(
+            id,
+            { to: address, message: [{ markup: undefined } as never] },
+            "broken-part",
+        ),
+        broken,
+    );
+    await assert.rejects(
+        app.linkedSessions.send(id, { to: address, message: [42 as never] }, "broken-part-2"),
+        broken,
+    );
+    // Nothing from the rejected calls reached the target's transcript.
+    assert.equal(await sent(target), 1);
 });
 
 test("a lead that is not working gets the reports of runs that end close together at once, after its window", async () => {
