@@ -979,21 +979,20 @@ kbd {
 
 /* Side by side only where both fit: a short window that is also narrow keeps them stacked. */
 @media (max-height: 500px) and (min-width: 600px) {
-    .home-list .sessions {
+    .home-list .sessions-top {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: auto auto minmax(0, 1fr);
         column-gap: 8px;
     }
-    .home-list .sessions > * {
+    .home-list .sessions-top > * {
         grid-column: 1 / -1;
     }
-    .home-list .sessions > .search {
+    .home-list .sessions-top > .search {
         grid-column: 1;
     }
-    .home-list .sessions > .session-tabs {
+    .home-list .sessions-top > .session-tabs {
         grid-column: 2;
-        margin-top: 12px;
+        margin-top: 2px;
     }
 }
 
@@ -1137,8 +1136,7 @@ kbd {
         .browser-bar,
         .people-head,
         .dock-head,
-        .side-nav,
-        .sessions-head
+        .side-nav
     ) {
     app-region: drag;
 }
@@ -5047,13 +5045,17 @@ pre.diff .del {
 
 /* ─── Sessions: the sidebar's column, its places, the list, and you ───────────────────────── */
 
-/* One column: the places at the top, the list in the middle, which scrolls, and you at the foot. */
+/* One column that scrolls as a whole, as Claude's sidebar does: the places, PiP and projects, the sessions; you stay at
+   the foot. */
 .side {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
 }
 
 /* The places, as Claude's desktop app has them: an icon and a name a row, no frames. */
@@ -5140,6 +5142,11 @@ pre.diff .del {
 /* You, at the foot: your name, then devices, model providers, and Appearance. */
 .side-foot {
     flex: none;
+    /* At the foot while the column scrolls under it. */
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--panel);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -5192,50 +5199,100 @@ pre.diff .del {
 }
 
 .sessions {
-    flex: 1;
+    /* Grows to push you to the foot when the list is short; scrolls with the whole column (`.side`) when long. */
+    flex: 1 0 auto;
     /* Narrower, as the sidebar is dragged narrower, it is cut off rather than squeezed. */
     min-width: 204px;
-    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 4px 12px 6px;
     container: sessions / inline-size;
 }
 
-/* Modules' sections at the top of the list (`pocket.sidebar`): they take what they need, up to about half the height. */
+/* Modules' sections at the top of the list (`pocket.sidebar`): part of the sidebar's one scroll, no frame or line. */
 .ext-sidebar {
-    flex: 0 1 auto;
-    max-height: 50%;
-    min-height: 0;
-    overflow-y: auto;
-    margin: 0 -4px 12px;
-    padding: 0 4px 10px;
-    border-bottom: 1px solid var(--line);
+    flex: none;
+    margin: 0 0 4px;
 }
 
 .ext-sidebar-section + .ext-sidebar-section {
     margin-top: 10px;
 }
 
+/* The Sessions section's head: like the other sections' heads (Projects), small and quiet; a click folds it. */
 .sessions-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding-left: 4px;
+    gap: 6px;
+    width: 100%;
+    margin: 10px 0 2px;
+    padding: 4px 8px;
     flex: none;
+    border-radius: var(--r-tag);
+    text-align: left;
+    color: var(--muted);
+    transition: color var(--t-hover) var(--ease-out);
+}
+
+@media (hover: hover) {
+    .sessions-head:hover {
+        color: var(--text);
+    }
 }
 
 .sessions-name {
     font-weight: 600;
-    font-size: 15px;
-    color: var(--text);
+    font-size: 12px;
 }
 
 .sessions-count {
-    margin-right: auto;
     font: 11px var(--mono);
     color: var(--faint);
+}
+
+/* The chevron right after the name and count, as on the Projects head. */
+.sessions-head .icon {
+    margin-right: auto;
+    color: var(--faint);
+    transition: transform var(--t-in) var(--ease-out);
+}
+
+.sessions.sessions-folded .sessions-head .icon {
+    transform: rotate(-90deg);
+}
+
+/* "Show all" under the first few sessions, and "Show more" under the first few projects: a quiet text row. */
+.sessions-more {
+    align-self: flex-start;
+    margin: 2px 0 4px;
+    padding: 6px 8px;
+    border-radius: var(--r-tag);
+    font-size: 12.5px;
+    color: var(--muted);
+    transition: color var(--t-hover) var(--ease-out);
+}
+
+@media (hover: hover) {
+    .sessions-more:hover {
+        color: var(--text);
+    }
+}
+
+/* The head, search, and tabs stay at the top as the rows scroll under them, so a tab is always a click away. */
+.sessions-top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -12px;
+    padding: 0 12px 4px;
+    background: var(--panel);
+}
+
+.sessions.sessions-folded :is(.search, .session-tabs, .session-items, .select-bar) {
+    display: none;
 }
 
 /* A search field: the sheets' (providers, a message's, the pickers') and the session list's. */
@@ -5298,14 +5355,15 @@ pre.diff .del {
 
 .sessions .search {
     flex: none;
-    margin: 12px 0 0;
+    margin: 2px 0 0;
     display: flex;
     align-items: center;
     gap: 8px;
     height: 34px;
     min-height: 34px;
     padding: 0 6px 0 10px;
-    background: var(--card);
+    /* A field in the sidebar, not a box on it: only its hairline. */
+    background: none;
     border: 1px solid var(--hair);
     border-radius: var(--r-control);
     color: var(--muted);
@@ -5322,7 +5380,7 @@ pre.diff .del {
 
 .sessions .search:has(input:focus) {
     border-color: var(--accent-line);
-    background: var(--card);
+    background: none;
     color: var(--muted);
 }
 
@@ -5404,12 +5462,13 @@ pre.diff .del {
 .session-tabs {
     position: relative;
     flex: none;
-    margin-top: 10px;
+    margin-top: 6px;
     display: grid;
     grid-template-columns: 1.3fr 1fr 1fr minmax(34px, 0.55fr);
     padding: 3px;
     border-radius: var(--r-control);
-    background: var(--card);
+    /* Part of the sidebar, not a box of its own: only the marker under the open tab shows. */
+    background: none;
 }
 
 .session-tabs button {
@@ -5450,11 +5509,7 @@ pre.diff .del {
 
 .session-items {
     position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
+    flex: none;
     display: flex;
     flex-direction: column;
     margin: 4px -4px 0;
@@ -6695,6 +6750,10 @@ div.group-head {
 .select-bar {
     container-type: inline-size;
     flex: none;
+    /* Stays just above the sidebar's foot (you) as the column scrolls. */
+    position: sticky;
+    bottom: calc(env(safe-area-inset-bottom) + 62px);
+    z-index: 2;
     margin-top: 6px;
     display: flex;
     flex-wrap: wrap;
@@ -6704,7 +6763,8 @@ div.group-head {
     padding: 4px 4px 4px 9px;
     border: 1px solid var(--accent-line);
     border-radius: var(--r-control);
-    background: var(--accent-soft);
+    /* Opaque: rows scroll under it. */
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel);
     animation: rise-in var(--t-in) var(--ease-out);
 }
 

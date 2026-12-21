@@ -200,6 +200,20 @@ function unmarkMoving(ids, archived) {
 
 const CLOSED_KEY = "pocket.closedGroups";
 
+/** How many sessions the sidebar shows before "Show all", as Claude's sidebar shows a few recents. */
+const SESSIONS_SHOWN = 8;
+
+/** Whether the sidebar's Sessions section shows its search, tabs, and rows ("0": folded under its head). */
+const SESSIONS_OPEN_KEY = "pocket.sidebar.sessionsOpen";
+
+const readSessionsOpen = () => {
+    try {
+        return localStorage.getItem(SESSIONS_OPEN_KEY) !== "0";
+    } catch {
+        return true;
+    }
+};
+
 const readClosed = () => {
     try {
         return new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]"));
@@ -1373,6 +1387,12 @@ function AllSessions({ compact = false }) {
     const visible = useRef([]);
     const list = useRef(null);
     const tabs = useRef(null);
+    // The sidebar scrolls as one column (`.side`): places, projects, the Sessions head, its search and tabs, the rows.
+    const scrollerOf = () => list.current?.closest(".side") ?? null;
+    // Sessions folds away under its head, as Projects does; kept per browser.
+    const [sessionsOpen, setSessionsOpen] = useState(readSessionsOpen);
+    // The first few rows show; "Show all" shows the rest, in the same scroll.
+    const [showAll, setShowAll] = useState(false);
     const needle = query.trim().toLowerCase();
     const archived = tab === "archived";
     const searching = needle !== "";
@@ -1395,7 +1415,7 @@ function AllSessions({ compact = false }) {
     if (opening || fills.current.tab !== tab) {
         fills.current = {
             tab,
-            base: startFill(opening ? reopened : list.current.scrollTop),
+            base: startFill(opening ? reopened : (scrollerOf()?.scrollTop ?? 0)),
             matches: null,
         };
     }
@@ -1413,8 +1433,10 @@ function AllSessions({ compact = false }) {
 
     // Scrolled back to where it was, once its rows are there.
     useLayoutEffect(() => {
-        if (!compact && sessionsLoaded && list.current) {
-            list.current.scrollTop = listKept.scroll;
+        const scroller = scrollerOf();
+
+        if (!compact && sessionsLoaded && scroller) {
+            scroller.scrollTop = listKept.scroll;
         }
     }, [sessionsLoaded]);
 
@@ -1853,6 +1875,8 @@ function AllSessions({ compact = false }) {
         event.preventDefault();
         held.current = id;
         const box = list.current;
+        // What scrolls near its edges: the sidebar's middle, rows and all.
+        const pane = scrollerOf() ?? box;
         const root = document.documentElement;
         const before = picked.current;
         const adding = !before.has(id);
@@ -1908,7 +1932,7 @@ function AllSessions({ compact = false }) {
         let frame = 0;
 
         const scroll = () => {
-            const rect = box.getBoundingClientRect();
+            const rect = pane.getBoundingClientRect();
             const edge = 36;
             const past =
                 y < rect.top + edge
@@ -1918,7 +1942,7 @@ function AllSessions({ compact = false }) {
                       : 0;
 
             if (past !== 0) {
-                box.scrollTop += Math.max(-24, Math.min(24, past / 2));
+                pane.scrollTop += Math.max(-24, Math.min(24, past / 2));
                 under();
             }
 
@@ -2305,6 +2329,9 @@ function AllSessions({ compact = false }) {
      */
     const sectionsOf = (groups, needle, fill, view) => {
         let index = 0;
+        // Rows shown so far in open groups, against the cap while the list is not shown in full.
+        let drawn = 0;
+        const cap = needle || showAll ? Infinity : SESSIONS_SHOWN;
 
         return groups.map((group) => {
             const folded = isClosed(group.key);
@@ -2314,8 +2341,25 @@ function AllSessions({ compact = false }) {
             const toggle = still ? undefined : () => foldable && toggleGroup(group.key);
             const rows = visibleRows(group, asking, allNeeds);
             const first = index;
+            // What waits for you always shows; past the cap, other groups wait for "Show all".
+            const room =
+                group.slot === "needs"
+                    ? rows.length
+                    : Math.max(0, Math.min(rows.length, cap - drawn));
 
             index += rows.length;
+
+            // The open session shows past the cap too.
+            const holdsOpen = rows.some((row) => row.session.id === openId);
+
+            if (room === 0 && rows.length > 0 && group.slot !== "needs" && !holdsOpen) {
+                return null;
+            }
+
+            if (!folded) {
+                drawn += room;
+            }
+
             const failedRows =
                 group.slot === "needs"
                     ? group.rows.filter((row) => {
@@ -2403,7 +2447,11 @@ function AllSessions({ compact = false }) {
                     <div>
                         ${rows
                             .slice(0, Math.max(0, fill.rows - first))
-                            .map((row, at) => rowOf(row, first + at, group, needle, view))}
+                            .map((row, at) =>
+                                at < room || row.session.id === openId
+                                    ? rowOf(row, first + at, group, needle, view)
+                                    : null,
+                            )}
                         ${
                             rows.length < group.rows.length &&
                             html`<button
@@ -2421,18 +2469,44 @@ function AllSessions({ compact = false }) {
     };
 
     const baseSections = frozen ? null : sectionsOf(base.groups, "", fills.current.base, "base");
+    // Rows in the list's open groups: more than the first few, and "Show all" shows the rest.
+    const openRows = base.groups
+        .filter((group) => !isClosed(group.key))
+        .reduce((sum, group) => sum + visibleRows(group, asking, allNeeds).length, 0);
+    const capped = !searching && sessionsLoaded && openRows > SESSIONS_SHOWN;
 
     wasSearching.current = searching;
 
+    const toggleSessions = () => {
+        const next = !sessionsOpen;
+
+        try {
+            localStorage.setItem(SESSIONS_OPEN_KEY, next ? "1" : "0");
+        } catch {
+            // Not kept where storage is blocked: it still folds for now.
+        }
+
+        setSessionsOpen(next);
+    };
+
     return html`<div
-        class=${`sessions ${compact ? "compact" : ""} ${tapping ? "tap-selecting" : ""}`}
+        class=${`sessions ${compact ? "compact" : ""} ${tapping ? "tap-selecting" : ""} ${sessionsOpen ? "" : "sessions-folded"}`}
         data-part="session-list"
     >
         <${SidebarSections} />
-        <div class="sessions-head">
+        <div class="sessions-top" data-part="session-list-top">
+        <button
+            type="button"
+            class="sessions-head"
+            data-part="session-list-head"
+            aria-expanded=${sessionsOpen}
+            title=${sessionsOpen ? "Hide sessions" : "Show sessions"}
+            onClick=${toggleSessions}
+        >
             <span class="sessions-name" data-part="session-list-title">Sessions</span>
             <span class="sessions-count">${sessionsLoaded ? count : ""}</span>
-        </div>
+            <${Icon} name="down" size=${11} />
+        </button>
         <label class=${`search ${query ? "filled" : ""}`} data-part="session-search">
             <${Icon} name="search" size=${14} />
             <input
@@ -2535,11 +2609,11 @@ function AllSessions({ compact = false }) {
             )}
             <${TabMarker} tabs=${tabs} at=${`${tab}:${needCount}`} />
         </div>
+        </div>
         <div
             class="session-items"
             ref=${list}
             tabindex="-1"
-            onScroll=${(event) => !compact && (listKept.scroll = event.currentTarget.scrollTop)}
         >
             ${!sessionsLoaded && html`<${LoadingSessions} />`}
             ${
@@ -2562,6 +2636,18 @@ function AllSessions({ compact = false }) {
             }
             ${searching && sectionsOf(groups, needle, fills.current.matches, "matches")}
             <${Kept} hidden=${searching}>${baseSections}<//>
+            ${
+                capped &&
+                html`<button
+                    type="button"
+                    class="sessions-more"
+                    data-part="session-list-more"
+                    aria-expanded=${showAll}
+                    onClick=${() => setShowAll(!showAll)}
+                >
+                    ${showAll ? "Show less" : `Show all ${openRows}`}
+                </button>`
+            }
         </div>
         ${
             chosen.length > 0 &&
@@ -2843,7 +2929,14 @@ const FootDrawn = drawnFor(NAV_KEYS, Foot);
 
 /** The sidebar's column: its places, the session list (PiP, projects, and sessions), and you at its foot. */
 export function Sidebar({ compact = false }) {
-    return html`<div class="side" data-part="side">
+    return html`<div
+        class="side"
+        data-part="side"
+        onScroll=${(event) =>
+            !compact &&
+            event.target === event.currentTarget &&
+            (listKept.scroll = event.currentTarget.scrollTop)}
+    >
         <${NavDrawn} />
         <${SessionList} compact=${compact} />
         <${FootDrawn} />
