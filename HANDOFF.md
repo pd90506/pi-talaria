@@ -11,20 +11,20 @@
 
 ## 2. 代码地图（从这里开始读）
 
-| 读什么 | 为什么 |
-| --- | --- |
-| `AGENTS.md` | 改代码的硬规则（安全编辑、数据版本、代码风格、fork 规则） |
-| `FORK.md` | 与上游的每一处差异，每个 PR 都要更新它 |
-| `docs/map.md`、`docs/architecture.md`、`docs/index.md` | 文件在哪、依赖什么 |
-| `docs/extensions/policies/core-or-extension.md` | 规则 C1–C17：改 core 还是写 extension |
-| `docs/self-editing.md` | release slot、回滚、dev instance、数据版本 |
+| 读什么                                                               | 为什么                                                         |
+| -------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `AGENTS.md`                                                          | 改代码的硬规则（安全编辑、数据版本、代码风格、fork 规则）      |
+| `FORK.md`                                                            | 与上游的每一处差异，每个 PR 都要更新它                         |
+| `docs/map.md`、`docs/architecture.md`、`docs/index.md`               | 文件在哪、依赖什么                                             |
+| `docs/extensions/policies/core-or-extension.md`                      | 规则 C1–C17：改 core 还是写 extension                          |
+| `docs/self-editing.md`                                               | release slot、回滚、dev instance、数据版本                     |
 | `src/server/extensions/talaria-projects.ts`（+ `talaria-projects/`） | Projects 功能主体（coordinator、`project_thread`、状态、交接） |
-| `src/server/talaria-memory.ts` | 两级记忆（`memory_files`、`search_history`） |
-| `src/server/linked-sessions.ts`、`host.ts` | thread/coordinator 之间的消息、报告批处理（热点文件） |
-| `src/server/extensions/mcp.ts`、`plugins.ts` | MCP 连接器、Plugins 页 |
-| `src/server/compaction.ts` | 自动压缩点 |
-| `src/server/data-version.ts`、`releases.ts`、`release-manager.ts` | 数据版本与发布槽 |
-| `web/` | 前端（preact + htm，无构建步骤） |
+| `src/server/talaria-memory.ts`                                       | 两级记忆（`memory_files`、`search_history`）                   |
+| `src/server/linked-sessions.ts`、`host.ts`                           | thread/coordinator 之间的消息、报告批处理（热点文件）          |
+| `src/server/extensions/mcp.ts`、`plugins.ts`                         | MCP 连接器、Plugins 页                                         |
+| `src/server/compaction.ts`                                           | 自动压缩点                                                     |
+| `src/server/data-version.ts`、`releases.ts`、`release-manager.ts`    | 数据版本与发布槽                                               |
+| `web/`                                                               | 前端（preact + htm，无构建步骤）                               |
 
 ## 3. 必须遵守的规则（主人定的）
 
@@ -53,17 +53,18 @@
 - checkout：`/home/panda-nuc/repo/pi-talaria`（跟 `main`）。
 - **重要：服务跑的是 release slot（`~/.pi-talaria/releases`），不是 checkout。** 只 pull + restart 什么都不会变。正确的部署步骤：
 
-  ```bash
-  cd /home/panda-nuc/repo/pi-talaria
-  git pull --ff-only origin main
-  npm ci
-  # 如果这次的 PR 提升了 DATA_VERSION：先备份数据库（CLI 安装不会自动备份）
-  #   复制到 ~/.pi-talaria/releases/snapshots/before-<名字>-<时间>.sqlite（用 sqlite 的 VACUUM INTO 或 .backup，别直接 cp 正在写的库）
-  node bin/pi-pocket.js release install --switch --data ~/.pi-talaria
-  node bin/pi-pocket.js versions --data ~/.pi-talaria   # 确认当前 slot = 新 commit
-  ```
+    ```bash
+    cd /home/panda-nuc/repo/pi-talaria
+    git pull --ff-only origin main
+    npm ci
+    # 如果这次的 PR 提升了 DATA_VERSION：先备份数据库（CLI 安装不会自动备份）
+    #   复制到 ~/.pi-talaria/releases/snapshots/before-<名字>-<时间>.sqlite（用 sqlite 的 VACUUM INTO 或 .backup，别直接 cp 正在写的库）
+    node bin/pi-pocket.js release install --switch --data ~/.pi-talaria
+    node bin/pi-pocket.js versions --data ~/.pi-talaria   # 确认当前 slot = 新 commit
+    ```
 
-  `release install --switch` 会自己重启服务器。**不要再额外 `systemctl --user restart pi-talaria`**（会强杀正在运行的 agent 工具调用），除非改了 launcher 代码或服务没在运行。
+    `release install --switch` 会自己重启服务器。**不要再额外 `systemctl --user restart pi-talaria`**（会强杀正在运行的 agent 工具调用），除非改了 launcher 代码或服务没在运行。
+
 - 出问题：`node bin/pi-pocket.js rollback --data ~/.pi-talaria` 回到上一个 slot（`preflight` 会拒绝回到读不了当前数据的版本）。
 - 注意：Hermes 自己也部署在 NUC 上。部署 pi-talaria 不要影响 Hermes 自己的进程/端口。tailnet 上已被占用的端口：8443（→8082）、8317、8446、8888、9119；dev instance 用 10443–10445。
 - NUC 的 Node 是 24.20.0，会提示升级到 ≥ 24.22.1（还没升）。NUC 上有 `uv` 0.12.12（`~/.local/bin`），给 Zotero MCP 用。
